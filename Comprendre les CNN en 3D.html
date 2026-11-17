@@ -1,0 +1,956 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Comprendre les CNN en 3D</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  /* Plan : table de labo claire ; à gauche le récit du cours, à droite la scène 3D qui occupe tout. Corail = MLP, sarcelle = convolution, indigo = pixels, ambre = activation. */
+  --paper:#ECEEE9; --panel:#F7F8F5; --ink:#141B26; --ink-2:#4B5566; --rule:#D3D8D0;
+  --indigo:#4B3FC4; --teal:#12806F; --amber:#C98309; --coral:#C24E2E;
+  --display:'Bricolage Grotesque', 'Segoe UI', system-ui, sans-serif;
+  --body:'IBM Plex Sans', 'Segoe UI', system-ui, sans-serif;
+  --mono:'IBM Plex Mono', ui-monospace, Consolas, monospace;
+  color-scheme:light;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;background:var(--paper);color:var(--ink);font-family:var(--body);font-size:15px;line-height:1.55}
+.app{display:grid;height:100%;grid-template-columns:minmax(300px,390px) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);grid-template-areas:"head head" "side stage"}
+header{grid-area:head;display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:18px 24px 14px;border-bottom:1px solid var(--rule)}
+.eyebrow{font:500 12px var(--mono);letter-spacing:.04em;color:var(--ink-2);margin:0 0 2px}
+h1{font:700 30px/1.05 var(--display);margin:0;letter-spacing:-.01em;text-wrap:balance}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12.5px;color:var(--ink-2)}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.sw{width:11px;height:11px;border-radius:3px;display:inline-block}
+aside{grid-area:side;background:var(--panel);border-right:1px solid var(--rule);padding:22px 24px;overflow:auto;display:flex;flex-direction:column;gap:14px}
+.count{font:500 13px var(--mono);color:var(--ink-2);display:flex;gap:10px;align-items:center}
+.count b{font:700 44px/1 var(--display);color:var(--ink);letter-spacing:-.02em}
+.tag{align-self:flex-start;font:500 12px var(--mono);padding:3px 9px;border-radius:999px;border:1px solid currentColor}
+.tag.base{color:var(--ink-2)} .tag.pb{color:var(--coral)} .tag.sol{color:var(--teal)} .tag.nt{color:var(--indigo)} .tag.co{color:var(--ink)}
+h2{font:700 24px/1.15 var(--display);margin:0;text-wrap:balance}
+#sText{margin:0;max-width:62ch}
+.fig{border-top:1px solid var(--rule);border-bottom:1px solid var(--rule);padding:12px 0;display:flex;flex-direction:column;gap:2px}
+.fnum{font:700 30px/1.1 var(--display);font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.fcap{font-size:13.5px;color:var(--ink-2)}
+.formula{font:500 14px var(--mono);background:var(--paper);border:1px solid var(--rule);border-radius:6px;padding:8px 10px}
+#sCtl{display:flex;flex-direction:column;gap:10px}
+#sCtl label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--ink-2)}
+#sCtl output{font:500 13px var(--mono);color:var(--ink)}
+input[type=range]{width:100%;accent-color:var(--ink)}
+button{font:500 13.5px var(--body);color:var(--ink);background:var(--panel);border:1px solid var(--ink);border-radius:6px;padding:7px 12px;cursor:pointer}
+button:hover{background:var(--ink);color:var(--panel)}
+button:focus-visible{outline:2px solid var(--indigo);outline-offset:2px}
+.nav{display:grid;grid-template-columns:1fr auto 1fr;gap:8px;margin-top:auto}
+#present.on{background:var(--ink);color:var(--panel)}
+.keys{font:400 12px var(--mono);color:var(--ink-2);margin:0}
+.stage{grid-area:stage;position:relative;min-height:0;overflow:hidden;background:var(--paper)}
+#gl{position:absolute;inset:0;cursor:grab}
+#gl:active{cursor:grabbing}
+#labels{position:absolute;inset:0;pointer-events:none}
+.lbl{position:absolute;left:0;top:0;font:500 12px var(--mono);background:var(--panel);border:1px solid var(--rule);color:var(--ink);padding:2px 7px;border-radius:4px;white-space:nowrap;will-change:transform}
+.lbl.n{background:transparent;border:0;padding:0;font-size:11px;color:var(--ink-2)}
+.lbl.big{font-size:13px;border-color:var(--ink)}
+.cams{position:absolute;top:12px;left:12px;right:12px;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.cams span{font:500 12px var(--mono);color:var(--ink-2);margin-right:4px}
+.cams button{font-size:12.5px;padding:5px 10px;border-color:var(--rule)}
+.cams button.on{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+.timeline{position:absolute;left:12px;right:12px;bottom:12px;display:grid;grid-template-columns:repeat(var(--cols,9),minmax(0,1fr));gap:4px}
+.timeline button{padding:6px 4px 5px;font:500 11.5px var(--mono);border:0;border-top:3px solid var(--rule);border-radius:0;background:transparent;color:var(--ink-2);text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.timeline button.pb{border-top-color:#E3B8A9} .timeline button.sol{border-top-color:#A9D3CA} .timeline button.nt{border-top-color:#C3BEEB} .timeline button.co{border-top-color:#B7BDC6}
+.timeline button.on{color:var(--ink);background:var(--panel)}
+.timeline button.on.nt{border-top-color:var(--indigo)} .timeline button.on.co{border-top-color:var(--ink)} .timeline button.on.pb{border-top-color:var(--coral)} .timeline button.on.sol{border-top-color:var(--teal)} .timeline button.on.base{border-top-color:var(--ink)}
+.timeline button:hover{background:var(--panel);color:var(--ink)}
+.chaps{display:flex;gap:6px;flex-wrap:wrap;width:100%}
+.chaps button{font-size:13px;border-color:var(--rule);padding:6px 12px}
+.chaps button.on{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+.segc{display:flex;flex-direction:column;gap:5px;font-size:13px;color:var(--ink-2)}
+.segc div{display:flex;flex-wrap:wrap;gap:5px}
+.segc button{font-size:12.5px;padding:4px 9px;border-color:var(--rule)}
+.segc button.on{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+.mtab{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+.mtab td{padding:3px 0;border-bottom:1px solid var(--rule)} .mtab td:last-child{text-align:right;font-family:var(--mono)}
+.note{font-size:12.5px;color:var(--ink-2);margin:0}
+.code{font:400 11.5px/1.5 var(--mono);background:var(--paper);border:1px solid var(--rule);border-radius:6px;padding:8px 10px;margin:0;overflow-x:auto;white-space:pre}
+.code span{display:inline-block;min-width:100%;border-radius:3px}
+.code span.on{background:#F6DDA8;color:var(--ink)}
+.memo td{vertical-align:top}.memo td:first-child{color:var(--ink-2);width:38%;padding-right:8px}.memo td:last-child{text-align:left;font-family:var(--body)}
+.src{font-size:12px;color:var(--ink-2)}.src summary{cursor:pointer;color:var(--ink)}.src ol{padding-left:20px;margin:6px 0 0}
+@media (max-width:880px){
+  .app{height:auto;grid-template-columns:minmax(0,1fr);grid-template-rows:auto 62vh auto;grid-template-areas:"head" "stage" "side"}
+  aside{border-right:0;border-top:1px solid var(--rule)}
+  .timeline{grid-template-columns:repeat(5,minmax(0,1fr))!important}
+  h1{font-size:24px}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div>
+      <p class="eyebrow" id="eyebrow">Deep learning · Réseaux convolutifs · Partie 1</p>
+      <h1 id="h1">Comprendre les réseaux convolutifs, en 3D</h1>
+    </div>
+    <div class="legend" id="legend" aria-label="Légende des couleurs">
+      <span><i class="sw" style="background:var(--indigo)"></i>Pixel du motif</span>
+      <span><i class="sw" style="background:var(--coral)"></i>Couche dense (MLP)</span>
+      <span><i class="sw" style="background:var(--teal)"></i>Filtre de convolution</span>
+      <span><i class="sw" style="background:var(--amber)"></i>Activation</span>
+    </div>
+    <div class="chaps" role="tablist" aria-label="Parties du cours">
+      <button data-chap="1" class="on" role="tab">Partie 1 · Le cours sur les CNN</button>
+      <button data-chap="2" role="tab">Partie 2 · Notions à connaître pour le Projet 2</button>
+    </div>
+  </header>
+
+  <aside>
+    <div class="count"><b id="sNum">01</b><span id="sTot">/ 19</span></div>
+    <span id="sTag" class="tag base"></span>
+    <h2 id="sTitle"></h2>
+    <p id="sText"></p>
+    <div class="fig"><div id="fNum" class="fnum"></div><div id="fCap" class="fcap"></div></div>
+    <div id="sCtl"></div>
+    <div class="nav">
+      <button id="prev" aria-label="Scène précédente">← Précédent</button>
+      <button id="playBtn">Pause</button>
+      <button id="next" aria-label="Scène suivante">Suivant →</button>
+    </div>
+    <button id="present">Présenter : défilement automatique</button>
+    <p class="keys">← → scènes · Espace pause · C caméra suivante · R rotation · glisser pour tourner, molette pour zoomer</p>
+  </aside>
+
+  <div class="stage">
+    <div id="gl"></div>
+    <div id="labels"></div>
+    <div class="cams" id="cams">
+      <span>Caméra</span>
+      <button data-cam="scene" class="on">Plan du cours</button>
+      <button data-cam="34">Trois-quarts</button>
+      <button data-cam="face">Face</button>
+      <button data-cam="top">Dessus</button>
+      <button data-cam="side">Profil</button>
+      <button data-cam="low">Rasant</button>
+      <button id="rot" aria-pressed="false">Rotation auto</button>
+    </div>
+    <div class="timeline" id="timeline"></div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+(function(){
+const V3=THREE.Vector3, Col=THREE.Color;
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const fr=n=>n.toLocaleString('fr-FR');
+
+/* ---------- renderer / scène ---------- */
+const host=document.getElementById('gl');
+const R=new THREE.WebGLRenderer({antialias:true,alpha:true});
+R.setPixelRatio(Math.min(devicePixelRatio,2));
+R.shadowMap.enabled=true; R.shadowMap.type=THREE.PCFSoftShadowMap;
+host.appendChild(R.domElement);
+const S=new THREE.Scene();
+const C=new THREE.PerspectiveCamera(38,1,0.1,200);
+C.position.set(9,8,10);
+const O=new THREE.OrbitControls(C,R.domElement);
+O.enableDamping=true; O.dampingFactor=0.08; O.minDistance=4; O.maxDistance=60; O.autoRotateSpeed=0.9;
+O.target.set(0,0.5,0);
+
+S.add(new THREE.HemisphereLight(0xffffff,0xd8ddd4,0.78));
+const sun=new THREE.DirectionalLight(0xffffff,0.72);
+sun.position.set(7,16,9); sun.castShadow=true;
+sun.shadow.mapSize.set(2048,2048);
+Object.assign(sun.shadow.camera,{left:-16,right:16,top:16,bottom:-16,near:1,far:50});
+S.add(sun);
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(80,80),new THREE.ShadowMaterial({opacity:0.12}));
+ground.rotation.x=-Math.PI/2; ground.position.y=-0.01; ground.receiveShadow=true; S.add(ground);
+const grid=new THREE.GridHelper(40,40,0xc9cfc6,0xd9ded5); grid.position.y=-0.02; S.add(grid);
+
+/* ---------- données ---------- */
+const N=8,K=3,M=6,NN=12,OY=3.4;
+const PLUS=[[0,1,0],[1,1,1],[0,1,0]];
+const W=PLUS.map(r=>r.map(v=>v?1:-0.6));
+let seed=11; const rnd=()=>{seed=(seed*16807)%2147483647;return (seed-1)/2147483646};
+const noise=[...Array(N*N)].map(()=>0.03+rnd()*0.16);
+let mr=2,mc=2;
+function image(r=mr,c=mc){const a=noise.slice();for(let u=0;u<K;u++)for(let v=0;v<K;v++)if(PLUS[u][v])a[(r+u)*N+c+v]=1;return a}
+function motifIdx(r=mr,c=mc){const o=[];for(let u=0;u<K;u++)for(let v=0;v<K;v++)if(PLUS[u][v])o.push((r+u)*N+c+v);return o}
+function conv(a){const o=[];for(let i=0;i<M;i++)for(let j=0;j<M;j++){let s=0;for(let u=0;u<K;u++)for(let v=0;v<K;v++)s+=W[u][v]*a[(i+u)*N+j+v];o.push(Math.max(0,s)/5)}return o}
+
+const C_TILE=new Col(0xbcc4bb), C_IND=new Col(0x4B3FC4), C_LO=new Col(0xd5dad2), C_HI=new Col(0xE39A1B),
+      C_TEAL=new Col(0x12806F), C_TEAL2=new Col(0x9fd2c6), C_CORAL=new Col(0xC24E2E), C_BLUE=new Col(0x3E6FB0),
+      C_INK=new Col(0x1E2A3B), C_RULE=new Col(0xc9cfc6);
+
+/* ---------- fondus d'opacité ---------- */
+const faders={};
+function regFade(name,mats,objs,start=0){faders[name]={mats,objs,tgt:start,cur:start};mats.forEach(m=>{m.transparent=true;m.opacity=start})}
+function fade(name,v){faders[name].tgt=v}
+
+/* ---------- pixels ---------- */
+const tileGeo=new THREE.BoxGeometry(1,1,1); tileGeo.translate(0,0.5,0);
+const tiles=[];
+for(let k=0;k<N*N;k++){
+  const m=new THREE.Mesh(tileGeo,new THREE.MeshLambertMaterial({color:C_TILE.clone()}));
+  m.castShadow=true; m.receiveShadow=true;
+  const i=Math.floor(k/N),j=k%N;
+  m.position.set(j-3.5,0,i-3.5); m.scale.set(0.9,0.2,0.9);
+  m.userData={p:m.position.clone(),s:m.scale.clone(),c:m.material.color.clone(),i,j};
+  S.add(m); tiles.push(m);
+}
+regFade('tiles',tiles.map(t=>t.material),tiles,1);
+const gridPos=k=>new V3(k%N-3.5,0,Math.floor(k/N)-3.5);
+const vecPos=k=>new V3((k-31.5)*0.3,0,0);
+function tilesGrid(a,hmul=0.3,base=0.16){tiles.forEach((t,k)=>{t.userData.p.copy(gridPos(k));t.userData.s.set(0.9,base+hmul*a[k],0.9)})}
+function tileVec(k,a){tiles[k].userData.p.copy(vecPos(k));tiles[k].userData.s.set(0.24,0.16+0.3*a[k],0.24)}
+function tilesColor(a){tiles.forEach((t,k)=>t.userData.c.copy(C_TILE).lerp(C_IND,a[k]))}
+const tileTop=k=>{const t=tiles[k];return new V3(t.position.x,t.position.y+t.scale.y,t.position.z)};
+
+/* ---------- couche dense ---------- */
+const neurons=[];const nMat=new THREE.MeshLambertMaterial({color:C_CORAL});
+const sph=new THREE.SphereGeometry(0.3,24,16);
+for(let n=0;n<NN;n++){const s=new THREE.Mesh(sph,nMat);s.position.set(-5.5+n,5.6,0);s.castShadow=true;S.add(s);neurons.push(s)}
+regFade('neurons',[nMat],neurons);
+const wts=[...Array(N*N*NN)].map(()=>rnd()*2-1);
+const wCol=w=>C_RULE.clone().lerp(w>0?C_CORAL:C_BLUE,0.35+0.65*Math.abs(w));
+const dPos=new Float32Array(N*N*NN*6), dColA=[];
+for(let k=0;k<N*N;k++)for(let n=0;n<NN;n++){const c=wCol(wts[k*NN+n]);dColA.push(c.r,c.g,c.b,c.r,c.g,c.b)}
+const dGeo=new THREE.BufferGeometry();
+dGeo.setAttribute('position',new THREE.BufferAttribute(dPos,3));
+dGeo.setAttribute('color',new THREE.Float32BufferAttribute(dColA,3));
+const dMat=new THREE.LineBasicMaterial({vertexColors:true});
+const dense=new THREE.LineSegments(dGeo,dMat); dense.frustumCulled=false; S.add(dense);
+regFade('dense',[dMat],[dense]);
+function updDense(){let o=0;for(let k=0;k<N*N;k++){const a=tileTop(k);for(let n=0;n<NN;n++){const b=neurons[n].position;dPos[o++]=a.x;dPos[o++]=a.y;dPos[o++]=a.z;dPos[o++]=b.x;dPos[o++]=b.y-0.3;dPos[o++]=b.z}}dGeo.attributes.position.needsUpdate=true}
+
+/* lignes surlignées : pixels du motif -> neurones */
+const hPos=new Float32Array(5*NN*6),hCol=new Float32Array(5*NN*6);
+const hGeo=new THREE.BufferGeometry();
+hGeo.setAttribute('position',new THREE.BufferAttribute(hPos,3));
+hGeo.setAttribute('color',new THREE.BufferAttribute(hCol,3));
+const hMat=new THREE.LineBasicMaterial({vertexColors:true});
+const hl=new THREE.LineSegments(hGeo,hMat); hl.frustumCulled=false; S.add(hl);
+regFade('hl',[hMat],[hl]);
+function updHL(idx){let o=0;idx.forEach(k=>{const a=tileTop(k);for(let n=0;n<NN;n++){const b=neurons[n].position,c=wCol(wts[k*NN+n]);
+  hPos.set([a.x,a.y,a.z,b.x,b.y-0.3,b.z],o);hCol.set([c.r,c.g,c.b,c.r,c.g,c.b],o);o+=6}});
+  hGeo.attributes.position.needsUpdate=true;hGeo.attributes.color.needsUpdate=true}
+
+/* arc A-B */
+const arcPts=new Float32Array(48*3);const arcGeo=new THREE.BufferGeometry();arcGeo.setAttribute('position',new THREE.BufferAttribute(arcPts,3));
+const arcMat=new THREE.LineBasicMaterial({color:C_INK});const arc=new THREE.Line(arcGeo,arcMat);arc.frustumCulled=false;S.add(arc);
+regFade('arc',[arcMat],[arc]);
+const arcApex=new V3();
+function updArc(a,b){const d=a.distanceTo(b);const m=a.clone().add(b).multiplyScalar(0.5);m.y+=0.5+d*0.35;arcApex.copy(m);
+  for(let s=0;s<48;s++){const t=s/47,u=1-t;arcPts[s*3]=u*u*a.x+2*u*t*m.x+t*t*b.x;arcPts[s*3+1]=u*u*a.y+2*u*t*m.y+t*t*b.y;arcPts[s*3+2]=u*u*a.z+2*u*t*m.z+t*t*b.z}
+  arcGeo.attributes.position.needsUpdate=true}
+
+/* ---------- carte de caractéristiques ---------- */
+const outT=[];
+for(let k=0;k<M*M;k++){const i=Math.floor(k/M),j=k%M;
+  const m=new THREE.Mesh(tileGeo,new THREE.MeshLambertMaterial({color:C_LO.clone()}));
+  m.position.set(j-2.5,OY,i-2.5);m.scale.set(0.88,0.05,0.88);
+  m.userData={h:0.05,c:C_LO.clone()};S.add(m);outT.push(m)}
+regFade('out',outT.map(t=>t.material),outT);
+function outSet(k,v){outT[k].userData.h=0.08+1.8*v;outT[k].userData.c.copy(C_LO).lerp(C_HI,v)}
+function outBlank(k,c){outT[k].userData.h=0.05;outT[k].userData.c.copy(c||C_LO)}
+
+/* ---------- filtre 3x3 partagé ---------- */
+const filt=new THREE.Group();const fMats=[];
+for(let u=0;u<K;u++)for(let v=0;v<K;v++){const mm=new THREE.MeshLambertMaterial({color:W[u][v]>0?C_TEAL:C_TEAL2});fMats.push(mm);
+  const b=new THREE.Mesh(new THREE.BoxGeometry(0.94,0.22,0.94),mm);b.position.set(v-1,0,u-1);filt.add(b)}
+const fe=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(3,0.24,3)),new THREE.LineBasicMaterial({color:0x0b5d50}));filt.add(fe);fMats.push(fe.material);
+S.add(filt);regFade('filt',fMats,[filt]);
+const fTgt=new V3(-1.5,0.75,-1.5);filt.position.copy(fTgt);
+const pyPos=new Float32Array(24),pyGeo=new THREE.BufferGeometry();pyGeo.setAttribute('position',new THREE.BufferAttribute(pyPos,3));
+const pyMat=new THREE.LineBasicMaterial({color:C_TEAL});const pyr=new THREE.LineSegments(pyGeo,pyMat);pyr.frustumCulled=false;S.add(pyr);regFade('pyr',[pyMat],[pyr]);
+function placeFilter(i,j){fTgt.set(j-2.5,0.78,i-2.5)}
+function updPyr(){const p=filt.position;const tx=p.x,tz=p.z;const cs=[[-1.5,-1.5],[1.5,-1.5],[-1.5,1.5],[1.5,1.5]];
+  cs.forEach((c,q)=>pyPos.set([tx+c[0],p.y+0.12,tz+c[1],tx,OY,tz],q*6));pyGeo.attributes.position.needsUpdate=true}
+
+/* ---------- connexions locales (sans partage) ---------- */
+const lnMat=new THREE.MeshLambertMaterial({color:C_INK});const ln=new THREE.Mesh(new THREE.SphereGeometry(0.26,20,14),lnMat);S.add(ln);
+const lnTgt=new V3(-2.5,OY+0.3,-2.5);ln.position.copy(lnTgt);
+const lPos=new Float32Array(9*6),lCol=new Float32Array(9*6),lGeo=new THREE.BufferGeometry();
+lGeo.setAttribute('position',new THREE.BufferAttribute(lPos,3));lGeo.setAttribute('color',new THREE.BufferAttribute(lCol,3));
+const lMat=new THREE.LineBasicMaterial({vertexColors:true});const lLines=new THREE.LineSegments(lGeo,lMat);lLines.frustumCulled=false;S.add(lLines);
+const patchPts=new Float32Array(15),patchGeo=new THREE.BufferGeometry();patchGeo.setAttribute('position',new THREE.BufferAttribute(patchPts,3));
+const patchMat=new THREE.LineBasicMaterial({color:C_INK});const patch=new THREE.Line(patchGeo,patchMat);patch.frustumCulled=false;S.add(patch);
+regFade('local',[lnMat,lMat,patchMat],[ln,lLines,patch]);
+const PAL=[0xC24E2E,0x4B3FC4,0x12806F,0xC98309,0xA23B72,0x5B7F1E,0x3E6FB0].map(h=>new Col(h));
+let localCols=[...Array(9)].map(()=>PAL[0]);
+function updLocal(i,j){let o=0;for(let u=0;u<K;u++)for(let v=0;v<K;v++){const a=tileTop((i+u)*N+j+v),b=ln.position,c=localCols[u*K+v];
+  lPos.set([a.x,a.y,a.z,b.x,b.y,b.z],o);lCol.set([c.r,c.g,c.b,c.r,c.g,c.b],o);o+=6}
+  lGeo.attributes.position.needsUpdate=true;lGeo.attributes.color.needsUpdate=true;
+  const x0=j-4,x1=j-1,z0=i-4,z1=i-1,y=0.03;patchPts.set([x0,y,z0,x1,y,z0,x1,y,z1,x0,y,z1,x0,y,z0]);patchGeo.attributes.position.needsUpdate=true}
+
+/* ---------- barres de paramètres ---------- */
+function bar(color){const m=new THREE.Mesh(tileGeo,new THREE.MeshLambertMaterial({color}));m.castShadow=true;m.scale.set(1.6,0.01,1.6);m.userData.h=0.01;S.add(m);return m}
+const bigBar=bar(0xC24E2E);bigBar.position.set(11.6,0,0);bigBar.scale.set(1.5,0.01,1.5);regFade('bigBar',[bigBar.material],[bigBar]);
+const bars=[bar(0xC24E2E),bar(0x0B5D50),bar(0x12806F)];
+bars.forEach((b,q)=>b.position.set(-3.4+q*3.4,0,0));regFade('bars',bars.map(b=>b.material),bars);
+const BAR_DATA=[{p:1572992,n:'Dense 128 neurones'},{p:19912,n:'CNN complet du cours'},{p:896,n:'Conv2D 32 filtres 3×3'}];
+
+/* ---------- étiquettes HTML projetées ---------- */
+const labHost=document.getElementById('labels');let labels=[];
+function setLabels(list){labHost.innerHTML='';labels=list.map(L=>{const el=document.createElement('div');el.className='lbl '+(L.cls||'');el.textContent=L.text||'';labHost.appendChild(el);return Object.assign({el},L)})}
+function updLabels(){const w=host.clientWidth,h=host.clientHeight;const v=new V3();
+  labels.forEach(L=>{if(L.textFn)L.el.textContent=L.textFn();if(L.show&&!L.show()){L.el.style.display='none';return}
+    v.copy(L.pos()).project(C);if(v.z>1){L.el.style.display='none';return}L.el.style.display='';
+    L.el.style.transform=`translate(${(v.x+1)/2*w}px,${(1-v.y)/2*h}px) translate(-50%,-110%)`})}
+
+/* ---------- interface ---------- */
+const $=id=>document.getElementById(id);
+const sCtl=$('sCtl');
+const fig=(n,c)=>{$('fNum').textContent=n;$('fCap').textContent=c};
+const replayBtn=()=>`<button id="replay">Rejouer l'animation</button>`;
+function bindReplay(){const b=$('replay');if(b)b.onclick=()=>{st=0;scenes[cur].enter()}}
+const SIZES=[32,64,128,224];let sizeIdx=1;
+const P_dense=n=>n*n*3*128+128;
+let manual=false;
+const PATH=[[2,2],[2,3],[1,4],[1,3],[2,1],[3,1],[4,2],[4,3],[3,4],[2,4]];
+
+let st=0,last=0;
+const S1=[
+ {short:'Image',tag:['base','Point de départ'],title:'Une image, des nombres',
+  text:"Pour le réseau, une image en niveaux de gris est un tableau hauteur × largeur de nombres : l'intensité de chaque pixel. Ici 8 × 8 pixels ; la hauteur de chaque colonne représente son intensité. Le « + » est le motif que le réseau devra reconnaître.",
+  cam:{p:[8.5,8.5,10.5],t:[0,0.6,0]},
+  enter(){mr=2;mc=2;const a=image();tilesGrid(a,1.6,0.12);tilesColor(a);vis({tiles:1});
+    fig('64 nombres','Image 8 × 8 en niveaux de gris : un nombre de 0 à 255 par pixel.');
+    setLabels(tiles.map((t,k)=>({cls:'n',text:String(Math.round(a[k]*255)),pos:()=>tileTop(k).add(new V3(0,0.12,0))})));sCtl.innerHTML=''}},
+ {short:'MLP',tag:['pb','Réseau dense'],title:"Le MLP aplatit l'image",
+  text:"Un réseau dense relie chaque entrée à chaque neurone. Il faut d'abord aplatir l'image en un vecteur de 64 valeurs, puis tirer une connexion, donc un poids à apprendre, de chaque valeur vers chacun des neurones.",
+  cam:{p:[0,7.5,17.5],t:[0,2.6,0]},
+  enter(){mr=2;mc=2;const a=image();tilesGrid(a);tilesColor(a);vis({tiles:1});
+    fig('0','paramètres');sCtl.innerHTML=replayBtn();bindReplay();
+    setLabels([{text:'x₁',pos:()=>tileTop(0).add(new V3(0,0.25,0)),show:()=>st>2.4},{text:'x₆₄',pos:()=>tileTop(63).add(new V3(0,0.25,0)),show:()=>st>2.4},
+      {text:'12 neurones',cls:'big',pos:()=>new V3(6.6,6.1,0),show:()=>st>2.6}])},
+  update(t){const a=image();for(let k=0;k<64;k++){if(t>0.7+k*0.028)tileVec(k,a);else{tiles[k].userData.p.copy(gridPos(k));tiles[k].userData.s.set(0.9,0.16+0.3*a[k],0.9)}}
+    fade('neurons',t>2.3?1:0);fade('dense',t>2.7?0.32:0);
+    const n=Math.round(780*Math.min(1,Math.max(0,(t-2.9)/1.6)));fig(fr(n),n<780?'paramètres…':'paramètres : 64 entrées × 12 neurones + 12 biais')}},
+ {short:'Paramètres',tag:['pb','Limite n°1'],title:'Trop de paramètres',
+  text:"Chaque entrée est reliée à chaque neurone : le nombre de poids vaut entrées × neurones. Une petite image couleur 64 × 64 donne 12 288 entrées ; une seule couche dense de 128 neurones demande déjà 1 572 992 paramètres. Le schéma ne dessine que 12 neurones.",
+  cam:{p:[5,8,22],t:[2.2,3,0]},
+  enter(){mr=2;mc=2;const a=image();tilesColor(a);for(let k=0;k<64;k++)tileVec(k,a);vis({tiles:1,neurons:1,dense:0.32,bigBar:1});
+    sCtl.innerHTML=`<label for="size">Taille de l'image (couleur, 3 canaux)<input type="range" id="size" min="0" max="3" step="1" value="${sizeIdx}"><output id="sizeOut"></output></label><div class="formula">P = (n × n × 3) × 128 + 128</div>`;
+    const upd=()=>{const n=SIZES[sizeIdx];$('sizeOut').textContent=`${n} × ${n} × 3 = ${fr(n*n*3)} entrées`;fig(fr(P_dense(n)),`paramètres pour une seule couche dense de 128 neurones (image ${n} × ${n} × 3)`);bigBar.userData.h=0.2+7*P_dense(n)/P_dense(224)};
+    $('size').oninput=e=>{sizeIdx=+e.target.value;upd()};upd();
+    setLabels([{cls:'big',textFn:()=>fr(P_dense(SIZES[sizeIdx]))+' poids',pos:()=>new V3(11.6,bigBar.scale.y+0.3,0)},
+      {textFn:()=>`${fr(SIZES[sizeIdx]**2*3)} entrées`,pos:()=>new V3(-9.5,0.9,0)}])}},
+ {short:'Voisins',tag:['pb','Limite n°2'],title:'Les voisins ne sont plus voisins',
+  text:"A et B se touchent dans l'image, l'un au-dessus de l'autre. Une fois l'image aplatie, ils sont séparés par 8 cases. Rien n'indique au réseau qu'ils étaient côte à côte : la structure spatiale est perdue.",
+  cam:{p:[1,10,15],t:[0,0.8,0]},
+  enter(){mr=2;mc=1;const a=image();tilesColor(a);tiles[14].userData.c.copy(C_INK);tiles[22].userData.c.copy(C_INK);vis({tiles:1,arc:1});
+    fig('1 case → 8 cases','Distance entre A et B, dans l\'image puis dans le vecteur aplati.');sCtl.innerHTML='';
+    setLabels([{text:'A',cls:'big',pos:()=>tileTop(14).add(new V3(0,0.2,0))},{text:'B',cls:'big',pos:()=>tileTop(22).add(new V3(0,0.2,0))},
+      {textFn:()=>flat3?'distance : 8 cases':'distance : 1 case',pos:()=>arcApex.clone().add(new V3(0,0.3,0))}])},
+  update(t){const a=image();const p=t%8;flat3=p>3.2;for(let k=0;k<64;k++){if(flat3)tileVec(k,a);else{tiles[k].userData.p.copy(gridPos(k));tiles[k].userData.s.set(0.9,0.16+0.3*a[k],0.9)}}
+    updArc(tileTop(14),tileTop(22))}},
+ {short:'Translation',tag:['pb','Limite n°2, suite'],title:'Un motif déplacé doit être réappris',
+  text:"Le même « + » glisse d'une case vers la droite. Il tombe sur d'autres entrées du vecteur, donc sur d'autres poids. Ce que le réseau a appris à une position ne lui sert pas à la position voisine.",
+  cam:{p:[0,6.5,15],t:[0,2.6,0]},
+  enter(){mr=2;mc=1;vis({tiles:1,neurons:1,dense:0.05,hl:0.95});sCtl.innerHTML='';last4=-1;
+    setLabels([{cls:'big',textFn:()=>`motif en colonne ${mc}`,pos:()=>tileTop(motifIdx()[2]).add(new V3(0,0.35,0))}])},
+  update(t){const c=1+Math.floor(t/1.9)%4;mc=c;const a=image();tilesColor(a);for(let k=0;k<64;k++)tileVec(k,a);const idx=motifIdx();updHL(idx);
+    if(c!==last4){last4=c;fig('60 poids',`Entrées n° ${idx.map(k=>k+1).join(', ')} : 5 pixels × 12 neurones. Un décalage d'une case, et ce sont 60 autres poids.`)}}},
+ {short:'Local',tag:['sol','Idée 1 du CNN'],title:'Connexions locales',
+  text:"On remet l'image en grille. Chaque neurone ne regarde plus qu'une petite zone 3 × 3 : 9 connexions au lieu de 64. Mais tant que les poids ne sont pas partagés, chaque neurone garde ses propres poids (les couleurs changent d'un neurone à l'autre).",
+  cam:{p:[9.5,9,10.5],t:[0,1.6,0]},
+  enter(){mr=2;mc=2;const a=image();tilesGrid(a);tilesColor(a);vis({tiles:1,out:1,local:1});for(let k=0;k<36;k++)outBlank(k);last5=-1;
+    fig('9 au lieu de 64','connexions par neurone. Sans partage : 36 neurones × (9 + 1) = 360 paramètres.');sCtl.innerHTML=replayBtn();bindReplay();
+    setLabels([{text:'9 connexions',cls:'big',pos:()=>ln.position.clone().add(new V3(0,0.45,0))}])},
+  update(t){const s=Math.floor(t/0.75)%36;const i=Math.floor(s/M),j=s%M;
+    if(s!==last5){if(s===0)for(let k=0;k<36;k++)outBlank(k);last5=s;localCols=[...Array(9)].map(()=>PAL[Math.floor(rnd()*PAL.length)]);outBlank(s,localCols[4].clone().lerp(C_LO,0.25));outT[s].userData.h=0.2}
+    lnTgt.set(j-2.5,OY+0.55,i-2.5);updLocal(i,j)}},
+ {short:'Partage',tag:['sol','Idée 2 du CNN'],title:'Partage des poids',
+  text:"Un seul petit filtre 3 × 3 glisse sur toute l'image. À chaque position, on multiplie ses 9 poids par les pixels en dessous et on additionne. Le résultat remplit la carte de caractéristiques. Les mêmes 9 poids servent partout.",
+  cam:{p:[10,9.5,10],t:[0,1.7,0]},
+  enter(){mr=2;mc=2;const a=image();tilesGrid(a);tilesColor(a);vis({tiles:1,out:1,filt:1,pyr:1});for(let k=0;k<36;k++)outBlank(k);last6=-1;
+    sCtl.innerHTML=replayBtn()+`<div class="formula">y(i,j) = ReLU( Σ w(u,v) · x(i+u, j+v) + b )</div>`;bindReplay();
+    setLabels([{text:'mêmes 9 poids',cls:'big',pos:()=>filt.position.clone().add(new V3(1.5,0.35,1.5))},{text:'carte de caractéristiques',pos:()=>new V3(-2.5,OY+0.3,-3.2)}])},
+  update(t){const s=Math.floor(t/0.42)%36;const i=Math.floor(s/M),j=s%M;const o=conv(image());
+    if(s!==last6){if(s===0)for(let k=0;k<36;k++)outBlank(k);last6=s;outSet(s,o[s]);
+      fig('9 + 1',`poids réutilisés aux 36 positions (position ${s+1} / 36). Sans partage : 360.`)}
+    placeFilter(i,j)}},
+ {short:'Équivariance',tag:['sol','Idée 3 du CNN'],title:'Équivariance à la translation',
+  text:"Le motif se déplace dans l'image : sa détection se déplace de la même façon dans la carte. Le même filtre reconnaît le « + » partout, sans rien réapprendre. C'est la réponse directe à la limite n°2.",
+  cam:{p:[7,12.5,9],t:[0,1.7,0]},
+  enter(){manual=false;vis({tiles:1,out:1,filt:1,pyr:1});last7=-1;
+    sCtl.innerHTML=`<div class="formula">conv(T·x) = T·conv(x)</div>
+      <label for="r7">Ligne du motif <output id="r7o"></output><input type="range" id="r7" min="0" max="5" step="1"></label>
+      <label for="c7">Colonne du motif <output id="c7o"></output><input type="range" id="c7" min="0" max="5" step="1"></label>
+      <button id="resume7">Reprendre le déplacement automatique</button>`;
+    $('r7').oninput=e=>{manual=true;mr=+e.target.value;apply7()};$('c7').oninput=e=>{manual=true;mc=+e.target.value;apply7()};$('resume7').onclick=()=>{manual=false;last7=-1};
+    setLabels([{cls:'big',textFn:()=>`motif (${mr}, ${mc})`,pos:()=>tileTop((mr+1)*N+mc+1).add(new V3(0,0.25,0))},
+      {cls:'big',textFn:()=>`pic (${pk[0]}, ${pk[1]})`,pos:()=>{const k=pk[0]*M+pk[1];return new V3(outT[k].position.x,OY+outT[k].scale.y+0.15,outT[k].position.z)}}]);apply7()},
+  update(t){if(manual)return;const p=Math.floor(t/1.6)%PATH.length;if(p!==last7){last7=p;[mr,mc]=PATH[p];apply7()}}},
+ {short:'Bilan',tag:['sol','Bilan'],title:'Le bilan en paramètres',
+  text:"Pour une image 64 × 64 × 3 : une seule couche dense de 128 neurones coûte 1 572 992 paramètres. Une couche de 32 filtres 3 × 3 en coûte 896, quelle que soit la taille de l'image. Le CNN complet du cours en a 19 912. Hauteurs en échelle logarithmique.",
+  cam:{p:[0,5.5,15],t:[0,3,0]},
+  enter(){vis({bars:1});bars.forEach((b,q)=>b.userData.h=Math.log10(BAR_DATA[q].p));
+    fig('79 × moins','de paramètres pour tout le CNN que pour une seule couche dense.');
+    sCtl.innerHTML=`<div class="formula">Conv : (k × k × C_in + 1) × C_out<br>(3 × 3 × 3 + 1) × 32 = 896</div>`;
+    setLabels(bars.flatMap((b,q)=>[{cls:'big',text:fr(BAR_DATA[q].p),pos:()=>new V3(b.position.x,b.scale.y+0.35,0)},{text:BAR_DATA[q].n,pos:()=>new V3(b.position.x,-0.05,1.6)}]))}}
+];
+let scenes=S1;
+let flat3=false,last4=-1,last5=-1,last6=-1,last7=-1,pk=[2,2];
+function apply7(){const a=image();tilesGrid(a);tilesColor(a);const o=conv(a);let b=0;o.forEach((v,k)=>{outSet(k,v);if(v>o[b])b=k});pk=[Math.floor(b/M),b%M];placeFilter(pk[0],pk[1]);
+  const r=$('r7');if(r){r.value=mr;$('c7').value=mc;$('r7o').textContent=mr;$('c7o').textContent=mc}
+  fig(`(${mr}, ${mc}) → (${pk[0]}, ${pk[1]})`,'Position du motif dans l\'image → position du pic dans la carte : même décalage.')}
+function vis(on){Object.keys(faders).forEach(n=>fade(n,on[n]||0));
+  if(!on.bigBar)bigBar.userData.h=0.01; if(!on.bars)bars.forEach(b=>b.userData.h=0.01)}
+
+/* =====================================================================
+   PARTIE 2 · notions à connaître pour le Projet 2
+   Chaque scène construit son propre groupe 3D (G), détruit au changement.
+   ===================================================================== */
+let G=null,gMats=[],gObjs=[],gFade=0,SM=[],T={};
+tileGeo.userData.shared=true;
+const ROD=new THREE.CylinderGeometry(1,1,1,10);ROD.userData.shared=true;
+const SPH2=new THREE.SphereGeometry(1,20,14);SPH2.userData.shared=true;
+const C_BG=new Col(0xE4E7E1),C_GRAY=new Col(0x9AA39B);
+function clearGroup(){if(!G)return;S.remove(G);G.traverse(o=>{if(o.geometry&&!o.geometry.userData.shared)o.geometry.dispose();if(o.material)o.material.dispose()});G=null;gMats=[];gObjs=[];SM=[]}
+function newGroup(){clearGroup();G=new THREE.Group();S.add(G);gFade=0;return G}
+function mat(c,op=1,extra){const m=new THREE.MeshLambertMaterial(Object.assign({color:c,transparent:true,opacity:0},extra||{}));m.userData.op=op;gMats.push(m);return m}
+function lmat(c,op=1,vc){const m=new THREE.LineBasicMaterial({color:vc?0xffffff:c,vertexColors:!!vc,transparent:true,opacity:0});m.userData.op=op;gMats.push(m);return m}
+function col(par,x,z,w,h,d,c,op=1,y=0){const m=new THREE.Mesh(tileGeo,mat(c,op));m.position.set(x,y,z);m.scale.set(w,Math.max(h,0.001),d);m.castShadow=true;par.add(m);gObjs.push(m);return m}
+function sm(o,h,c,p){let e=SM.find(q=>q.o===o);if(!e){e={o};SM.push(e)}if(h!=null)e.h=h;if(c!=null)e.c=new Col(c);if(p!=null)e.p=p.clone();return e}
+function segs(par,n,c,op=1,vc=false){const pos=new Float32Array(n*6),g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(pos,3));let ca=null;
+  if(vc){ca=new Float32Array(n*6);g.setAttribute('color',new THREE.BufferAttribute(ca,3))}
+  const l=new THREE.LineSegments(g,lmat(c,op,vc));l.frustumCulled=false;par.add(l);
+  l.put=(i,a,b,cc)=>{pos.set([a.x,a.y,a.z,b.x,b.y,b.z],i*6);if(cc&&ca)ca.set([cc.r,cc.g,cc.b,cc.r,cc.g,cc.b],i*6)};
+  l.clear=()=>pos.fill(0);
+  l.flush=()=>{g.attributes.position.needsUpdate=true;if(ca)g.attributes.color.needsUpdate=true};return l}
+function polyline(par,pts,c,op=1){const l=new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),lmat(c,op));l.frustumCulled=false;par.add(l);return l}
+function rod(par,c,op=1){const m=new THREE.Mesh(ROD,mat(c,op));par.add(m);gObjs.push(m);
+  m.setAB=(a,b,r)=>{const d=b.clone().sub(a);const L=Math.max(d.length(),1e-4);m.position.copy(a).addScaledVector(d,0.5);m.scale.set(r,L,r);m.quaternion.setFromUnitVectors(new V3(0,1,0),d.normalize())};return m}
+function ball(par,c,r,op=1){const m=new THREE.Mesh(SPH2,mat(c,op));m.scale.setScalar(r);m.castShadow=true;par.add(m);gObjs.push(m);return m}
+function wireBox(par,w,h,d,c,op=1){const l=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(w,h,d)),lmat(c,op));par.add(l);return l}
+function quad(a,m,b,n=32){const o=[];for(let s=0;s<=n;s++){const t=s/n,u=1-t;o.push(new V3(u*u*a.x+2*u*t*m.x+t*t*b.x,u*u*a.y+2*u*t*m.y+t*t*b.y,u*u*a.z+2*u*t*m.z+t*t*b.z))}return o}
+function seg(id,label,opts,curv){return `<div class="segc" role="group" aria-label="${label}"><span>${label}</span><div>${opts.map((o,i)=>`<button data-${id}="${i}" class="${i===curv?'on':''}">${o}</button>`).join('')}</div></div>`}
+function bindSeg(id,fn){document.querySelectorAll(`[data-${id}]`).forEach(b=>b.onclick=()=>{document.querySelectorAll(`[data-${id}]`).forEach(x=>x.classList.toggle('on',x===b));fn(+b.dataset[id])})}
+function rebuild(){newGroup();gFade=1;T={};scenes[cur].build()}
+const f2=(v,d=2)=>v.toLocaleString('fr-FR',{minimumFractionDigits:d,maximumFractionDigits:d});
+const smooth01=x=>{x=Math.min(1,Math.max(0,x));return x*x*(3-2*x)};
+
+/* fève simulée 10 × 10 (illustration, pas une image du jeu de données) */
+const BEAN=(()=>{const a=[];for(let i=0;i<10;i++)for(let j=0;j<10;j++){const dx=(j-4.5)/4.3,dz=(i-4.5)/3.1,r2=dx*dx+dz*dz;let c;
+  if(r2<1){const sh=0.72+0.28*(1-r2)-0.1*dz,n=(rnd()-0.5)*0.06;c=[0.52*sh+n+0.05*(1-r2),0.31*sh+n,0.17*sh+n*0.5];if(Math.abs(dz)<0.15&&Math.abs(dx)<0.75)c=c.map(v=>v*0.72)}
+  else{const n=(rnd()-0.5)*0.04;c=[0.86+n,0.84+n,0.78+n]}a.push(c.map(v=>Math.min(1,Math.max(0,v))))}return a})();
+
+/* ---------- conversions d'espaces de couleur (formules standard, sRGB D65) ---------- */
+function hueOf(r,g,b){const mx=Math.max(r,g,b),mn=Math.min(r,g,b),d=mx-mn;let h=0;if(d){if(mx===r)h=((g-b)/d)%6;else if(mx===g)h=(b-r)/d+2;else h=(r-g)/d+4;h*=60;if(h<0)h+=360}return h}
+function rawSpace(rgb,sp){const[r,g,b]=rgb;const mx=Math.max(r,g,b),mn=Math.min(r,g,b),d=mx-mn,h=hueOf(r,g,b);
+  if(sp==='RGB')return[r*255,g*255,b*255];
+  if(sp==='HSV')return[h,mx?d/mx:0,mx];
+  if(sp==='HLS'){const l=(mx+mn)/2;return[h,l,d===0?0:d/(1-Math.abs(2*l-1))]}
+  if(sp==='YCbCr'){const y=0.299*r+0.587*g+0.114*b;return[y*255,128+0.564*(b-y)*255,128+0.713*(r-y)*255]}
+  const lin=v=>v<=0.04045?v/12.92:Math.pow((v+0.055)/1.055,2.4);const R=lin(r),Gg=lin(g),B=lin(b);
+  const X=(0.4124*R+0.3576*Gg+0.1805*B)/0.95047,Y=0.2126*R+0.7152*Gg+0.0722*B,Z=(0.0193*R+0.1192*Gg+0.9505*B)/1.08883;
+  const f=t=>t>0.008856?Math.cbrt(t):7.787*t+16/116;return[116*f(Y)-16,500*(f(X)-f(Y)),200*(f(Y)-f(Z))]}
+function normSpace(v,sp){if(sp==='RGB'||sp==='YCbCr')return v.map(x=>x/255);if(sp==='LAB')return[v[0]/100,(v[1]+128)/255,(v[2]+128)/255];return[v[0]/360,v[1],v[2]]}
+const SPACES={
+  RGB:{ch:['R · rouge','G · vert','B · bleu'],d:"Intensité des trois primaires. Chaque canal mélange la couleur et l'éclairage.",fmt:v=>`R = ${Math.round(v[0])}, G = ${Math.round(v[1])}, B = ${Math.round(v[2])}`},
+  HSV:{ch:['H · teinte','S · saturation','V · valeur'],d:"H est un angle de 0 à 360° (la couleur), S la pureté, V = max(R, G, B). La couleur est séparée de l'intensité lumineuse.",fmt:v=>`H = ${Math.round(v[0])}°, S = ${f2(v[1])}, V = ${f2(v[2])}`},
+  HLS:{ch:['H · teinte','L · clarté','S · saturation'],d:"Même teinte que HSV ; la clarté vaut L = (max + min) / 2 et la saturation est définie par rapport à L.",fmt:v=>`H = ${Math.round(v[0])}°, L = ${f2(v[1])}, S = ${f2(v[2])}`},
+  LAB:{ch:['L* · luminance','a* · vert → rouge','b* · bleu → jaune'],d:"CIELAB : L* de 0 à 100, a* et b* signés. Construit pour qu'une même distance numérique corresponde à peu près au même écart perçu par l'œil (ΔE).",fmt:v=>`L* = ${f2(v[0],1)}, a* = ${f2(v[1],1)}, b* = ${f2(v[2],1)}`},
+  YCbCr:{ch:['Y · luminance','Cb · écart au bleu','Cr · écart au rouge'],d:"Y = 0,299 R + 0,587 G + 0,114 B ; Cb et Cr mesurent la chrominance. C'est l'espace du JPEG et de la vidéo.",fmt:v=>`Y = ${Math.round(v[0])}, Cb = ${Math.round(v[1])}, Cr = ${Math.round(v[2])}`}};
+const SP_KEYS=['RGB','HSV','HLS','LAB','YCbCr'];const LCOL=[C_CORAL,C_TEAL,C_IND];
+let spIdx=0,chIdx=2,padN=0,padP=1,padS=0,poolM=0,rfM=0,resM=0,attM=0,siamM=0,texM=0,augM=0,metM=0;
+let anA=2,anB=0,anX1=0.8,anX2=0.25,anN=10,gabT=1,gabL=1;
+
+/* ---------- métriques multiclasses ---------- */
+function metrics(Mx){const K=Mx.length;let s=0,c=0;const t=Array(K).fill(0),p=Array(K).fill(0);
+  for(let i=0;i<K;i++)for(let j=0;j<K;j++){s+=Mx[i][j];t[i]+=Mx[i][j];p[j]+=Mx[i][j];if(i===j)c+=Mx[i][j]}
+  const P=[],R=[],F=[];for(let k=0;k<K;k++){P.push(p[k]?Mx[k][k]/p[k]:0);R.push(t[k]?Mx[k][k]/t[k]:0);F.push(P[k]+R[k]?2*P[k]*R[k]/(P[k]+R[k]):0)}
+  const mean=a=>a.reduce((x,y)=>x+y,0)/a.length;const sp=p.reduce((x,y,k)=>x+y*t[k],0);
+  const mcc=(c*s-sp)/Math.sqrt((s*s-p.reduce((x,y)=>x+y*y,0))*(s*s-t.reduce((x,y)=>x+y*y,0)));
+  const po=c/s,pe=sp/(s*s);return{acc:po,P,R,F,mP:mean(P),mR:mean(R),mF:mean(F),mcc,kappa:(po-pe)/(1-pe)}}
+const EXM=[[[45,3,2],[4,40,6],[1,5,44]],[[48,1,1],[10,30,10],[2,3,45]],[[30,10,10],[12,26,12],[9,11,30]]];
+
+const S2=[
+/* 1 ---------------------------------------------------------------- */
+{short:'Couleurs',tag:['nt','Image couleur'],title:'Une image couleur, cinq façons de l\'écrire',
+ text:"Une image couleur est un volume hauteur × largeur × 3. Un espace de couleur est une autre manière d'écrire les trois nombres de chaque pixel : RGB, HSV, HLS, CIELAB ou YCbCr. Le plateau du haut montre la fève en couleurs réelles, les trois plateaux du dessous ses trois canaux ; la hauteur d'une colonne est la valeur du canal, ramenée entre 0 et 1.",
+ cam:{p:[9,7.5,9.5],t:[0,2.2,0]},
+ build(){T.L=[];const sp=0.55;for(let L=0;L<4;L++){const arr=[],y=(3-L)*1.5;for(let k=0;k<100;k++){const i=Math.floor(k/10),j=k%10;arr.push(col(G,(j-4.5)*sp,(i-4.5)*sp,0.5,0.05,0.5,0xcccccc,1,y))}T.L.push(arr)}
+   T.L[0].forEach((m,k)=>{m.material.color.setRGB(...BEAN[k]);m.scale.y=0.08});this.apply();
+   const lab=[{text:'image en couleurs réelles',pos:()=>new V3(-3.4,4.7,0)},{text:'pixel sondé',cls:'big',pos:()=>new V3(0.275,4.75,-0.275)}];
+   for(let L=1;L<4;L++)lab.push({cls:'big',textFn:()=>SPACES[SP_KEYS[spIdx]].ch[L-1],pos:()=>new V3(-3.6,(3-L)*1.5+0.3,0)});setLabels(lab)},
+ apply(){const sp=SP_KEYS[spIdx];BEAN.forEach((rgb,k)=>{const n=normSpace(rawSpace(rgb,sp),sp);for(let L=1;L<4;L++){const v=Math.min(1,Math.max(0,n[L-1]));sm(T.L[L][k],0.04+0.9*v,C_BG.clone().lerp(LCOL[L-1],v))}});
+   fig(sp,SPACES[sp].d+' Pixel sondé : '+SPACES[sp].fmt(rawSpace(BEAN[44],sp))+'.')},
+ ctl(){sCtl.innerHTML=seg('sp','Espace de couleur',SP_KEYS,spIdx)+`<p class="note">Ranges de travail usuelles (OpenCV, 8 bits) : H de 0 à 179, L*, a*, b* et Y, Cb, Cr de 0 à 255. Pense à normaliser chaque canal avant l'entraînement.</p>`;bindSeg('sp',i=>{spIdx=i;this.apply()})}},
+/* 2 ---------------------------------------------------------------- */
+{short:'Multicanal',tag:['nt','Convolution'],title:'Convolution sur plusieurs canaux et fusion d\'espaces',
+ text:"Sur une entrée à C canaux, chaque filtre a la profondeur de l'entrée : 3 × 3 × C. Il multiplie et additionne sur les trois dimensions et ne produit qu'une carte. Une couche de 32 filtres sort 32 cartes. Empiler RGB, HSV et LAB revient à passer de 3 à 9 canaux d'entrée : c'est la fusion précoce. La fusion tardive traite chaque espace dans sa propre branche, puis concatène les caractéristiques obtenues.",
+ cam:{p:[8.5,8.5,10],t:[0,2.2,0]},
+ build(){const C=[3,6,9][chIdx],sp=0.9;T.sp=sp;for(let c=0;c<C;c++){const y=c*0.34,base=c<3?C_CORAL:c<6?C_TEAL:C_IND;for(let i=0;i<6;i++)for(let j=0;j<6;j++)col(G,(j-2.5)*sp,(i-2.5)*sp,0.8,0.16,0.8,C_BG.clone().lerp(base,0.3+0.6*rnd()),1,y)}
+   const top=(C-1)*0.34+0.16;T.top=top;T.f=new THREE.Group();G.add(T.f);const fb=col(T.f,0,0,2.7,top+0.3,2.7,C_TEAL,0.2,-0.15);fb.castShadow=false;
+   const wb=wireBox(T.f,2.7,top+0.3,2.7,0x0b5d50,1);wb.position.y=(top+0.3)/2-0.15;
+   T.oy=top+2.2;T.out=[];T.vals=[];for(let i=0;i<4;i++)for(let j=0;j<4;j++){T.out.push(col(G,(j-1.5)*sp,(i-1.5)*sp,0.8,0.05,0.8,C_LO,1,T.oy));T.vals.push(0.2+0.8*rnd())}
+   T.py=segs(G,4,C_TEAL,1);T.last=-1;
+   const lab=[{text:`filtre 3 × 3 × ${C}`,cls:'big',pos:()=>T.f.position.clone().add(new V3(1.4,top+0.4,1.4))},{text:'1 carte par filtre (× 32 filtres)',pos:()=>new V3(-1.8,T.oy+0.4,-1.8)}];
+   ['RGB','HSV','LAB'].slice(0,C/3).forEach((n,q)=>lab.push({text:n,pos:()=>new V3(-3.2,q*1.02+0.45,2.6)}));setLabels(lab);
+   fig(fr((9*C+1)*32),`paramètres pour 32 filtres 3 × 3 sur ${C} canaux : (3 × 3 × ${C} + 1) × 32. La taille de l'image ne change rien.`)},
+ update(t){const s=Math.floor(t/0.5)%16,i=Math.floor(s/4),j=s%4,sp=T.sp;T.f.position.lerp(new V3((j-1.5)*sp,0,(i-1.5)*sp),0.25);
+   if(s!==T.last){if(s===0)T.out.forEach(o=>sm(o,0.05,C_LO));T.last=s;sm(T.out[s],0.1+1.3*T.vals[s],C_LO.clone().lerp(C_HI,T.vals[s]))}
+   const p=T.f.position,o=T.out[s].position;[[-1.35,-1.35],[1.35,-1.35],[-1.35,1.35],[1.35,1.35]].forEach((c,q)=>T.py.put(q,new V3(p.x+c[0],T.top+0.15,p.z+c[1]),new V3(o.x,T.oy,o.z)));T.py.flush()},
+ ctl(){sCtl.innerHTML=seg('ch','Canaux d\'entrée',['3 · RGB','6 · RGB + HSV','9 · RGB + HSV + LAB'],chIdx)+`<div class="formula">P = (k × k × C_entrée + 1) × C_sortie</div>`;bindSeg('ch',i=>{chIdx=i;rebuild()})}},
+/* 3 ---------------------------------------------------------------- */
+{short:'Padding',tag:['nt','Convolution'],title:'Taille du filtre, padding et pas',
+ text:"Trois réglages fixent la taille de la carte de sortie. La taille du filtre k (3 × 3 le plus souvent). Le padding p : des zéros ajoutés autour de l'image ; avec padding « same » et un pas de 1, la sortie garde la taille de l'entrée. Le pas s : de combien de cases le filtre avance ; un pas de 2 divise à peu près la taille par deux.",
+ cam:{p:[7.5,9.5,9.5],t:[0,1.3,0]},
+ build(){const n=[5,6,7][padN],p=padP,s=[1,2][padS],N2=n+2*p,sp=0.9,c0=(N2-1)/2,o=Math.floor((n+2*p-3)/s)+1;Object.assign(T,{n,p,s,N2,o,sp,c0});
+   for(let i=0;i<N2;i++)for(let j=0;j<N2;j++){const pad=i<p||j<p||i>=n+p||j>=n+p;col(G,(j-c0)*sp,(i-c0)*sp,0.8,pad?0.04:0.18,0.8,pad?0xEEF0EA:C_TILE.clone().lerp(C_IND,0.25*rnd()),1)}
+   if(p>0){const w=N2*sp;polyline(G,[new V3(-w/2,0.06,-w/2),new V3(w/2,0.06,-w/2),new V3(w/2,0.06,w/2),new V3(-w/2,0.06,w/2),new V3(-w/2,0.06,-w/2)],C_GRAY,1)}
+   T.f=new THREE.Group();G.add(T.f);col(T.f,0,0,2.7,0.22,2.7,C_TEAL,0.45,0).castShadow=false;const wb=wireBox(T.f,2.7,0.22,2.7,0x0b5d50);wb.position.y=0.11;
+   T.oy=3;const oc=(o-1)/2;T.out=[];for(let i=0;i<o;i++)for(let j=0;j<o;j++)T.out.push(col(G,(j-oc)*sp,(i-oc)*sp,0.8,0.05,0.8,C_LO,1,T.oy));
+   T.py=segs(G,4,C_TEAL);T.last=-1;
+   setLabels([{text:'filtre 3 × 3',cls:'big',pos:()=>T.f.position.clone().add(new V3(1.3,0.5,1.3))},{text:`sortie ${o} × ${o}`,cls:'big',pos:()=>new V3(-oc*sp,T.oy+0.4,-oc*sp)},
+     ...(p?[{text:'zéros (padding)',pos:()=>new V3(-c0*sp,0.25,c0*sp)}]:[])]);
+   fig(`${n} × ${n} → ${o} × ${o}`,`⌊(${n} + 2 × ${p} − 3) / ${s}⌋ + 1 = ${o}`)},
+ update(t){const{o,s,sp,c0}=T,k=Math.floor(t/0.6)%(o*o),a=Math.floor(k/o),b=k%o;const tg=new V3((b*s+1-c0)*sp,0.3,(a*s+1-c0)*sp);T.f.position.lerp(tg,0.25);
+   if(k!==T.last){if(k===0)T.out.forEach(q=>sm(q,0.05,C_LO));T.last=k;sm(T.out[k],0.35,C_HI)}
+   const p=T.f.position,q=T.out[k].position;[[-1.35,-1.35],[1.35,-1.35],[-1.35,1.35],[1.35,1.35]].forEach((c,i)=>T.py.put(i,new V3(p.x+c[0],p.y+0.22,p.z+c[1]),new V3(q.x,T.oy,q.z)));T.py.flush()},
+ ctl(){sCtl.innerHTML=seg('pn','Taille de l\'entrée n',['5 × 5','6 × 6','7 × 7'],padN)+seg('pp','Padding p',['0 · valid','1 · same si s = 1'],padP)+seg('ps','Pas s',['1','2'],padS)+
+   `<div class="formula">taille de sortie = ⌊(n + 2p − k) / s⌋ + 1</div><p class="note">Keras : Conv2D utilise par défaut padding="valid" et strides=1.</p>`;
+   bindSeg('pn',i=>{padN=i;rebuild()});bindSeg('pp',i=>{padP=i;rebuild()});bindSeg('ps',i=>{padS=i;rebuild()})}},
+/* 4 ---------------------------------------------------------------- */
+{short:'Pooling',tag:['nt','Réduction'],title:'Le pooling résume chaque zone',
+ text:"Le pooling réduit la taille des cartes en résumant chaque petite zone par un seul nombre. Le max pooling garde la plus forte réponse, l'average pooling fait la moyenne. Le global average pooling fait la moyenne de toute la carte : chaque canal devient un seul nombre, ce qui remplace souvent l'aplatissement avant la sortie. Le pooling n'a aucun paramètre à apprendre.",
+ cam:{p:[8,9.5,10],t:[0,1.6,0]},
+ build(){const V=[[1,3,2,0],[4,6,1,2],[0,2,5,7],[1,1,3,4]],Z=[0xB9B2EE,0x9FD2C6,0xF0BFA6,0xE8D29A].map(h=>new Col(h));T.V=V;T.cols=[];
+   for(let i=0;i<4;i++)for(let j=0;j<4;j++){const z=Math.floor(i/2)*2+Math.floor(j/2);T.cols.push(col(G,j-1.5,i-1.5,0.9,0.12+0.2*V[i][j],0.9,C_BG.clone().lerp(Z[z],0.6)))}
+   T.Z=Z;T.outs=[];for(let q=0;q<4;q++){const wi=Math.floor(q/2),wj=q%2;T.outs.push(col(G,wj*2-1,wi*2-1,1.85,0.05,1.85,Z[q],1,3.2))}
+   T.gap=col(G,0,0,3.85,0.05,3.85,C_HI,1,3.2);T.ln=segs(G,16,C_GRAY,0.8);
+   const lab=[];for(let i=0;i<4;i++)for(let j=0;j<4;j++)lab.push({cls:'n',text:String(V[i][j]),pos:()=>new V3(j-1.5,0.25+0.2*V[i][j],i-1.5)});
+   for(let q=0;q<4;q++)lab.push({cls:'big',textFn:()=>T.ov?T.ov[q].toLocaleString('fr-FR',{maximumFractionDigits:3}):'',show:()=>poolM<2,pos:()=>new V3((q%2)*2-1,3.4+T.outs[q].scale.y,Math.floor(q/2)*2-1)});
+   lab.push({cls:'big',text:'2,625',show:()=>poolM===2,pos:()=>new V3(0,3.5+T.gap.scale.y,0)});setLabels(lab);this.apply()},
+ apply(){const V=T.V,win=q=>{const wi=Math.floor(q/2)*2,wj=(q%2)*2;return[V[wi][wj],V[wi][wj+1],V[wi+1][wj],V[wi+1][wj+1]]};
+   T.ov=[0,1,2,3].map(q=>{const w=win(q);return poolM===0?Math.max(...w):w.reduce((a,b)=>a+b)/4});
+   for(let q=0;q<4;q++){T.outs[q].material.userData.op=poolM<2?1:0;sm(T.outs[q],poolM<2?0.08+0.12*T.ov[q]:0.01)}
+   T.gap.material.userData.op=poolM===2?1:0;sm(T.gap,poolM===2?0.08+0.12*2.625:0.01);
+   T.cols.forEach((c,k)=>{const i=Math.floor(k/4),j=k%4,z=Math.floor(i/2)*2+Math.floor(j/2),isMax=poolM===0&&V[i][j]===Math.max(...win(z));sm(c,null,C_BG.clone().lerp(T.Z[z],isMax?1:0.45).lerp(C_INK,isMax?0.25:0))});
+   T.ln.clear();if(poolM<2)for(let q=0;q<4;q++){const cx=(q%2)*2-1,cz=Math.floor(q/2)*2-1;[[-1,-1],[1,-1],[-1,1],[1,1]].forEach((c,r)=>T.ln.put(q*4+r,new V3(cx+c[0]*0.95,0.05,cz+c[1]*0.95),new V3(cx+c[0]*0.92,3.2,cz+c[1]*0.92)))}T.ln.flush();
+   if(poolM===0)fig('4 × 4 → 2 × 2','Max de chaque zone 2 × 2 (pas de 2) : 6, 2, 2 et 7. Aucun paramètre appris.');
+   else if(poolM===1)fig('4 × 4 → 2 × 2','Moyenne de chaque zone : 3,5 ; 1,25 ; 1 ; 4,75. Aucun paramètre appris.');
+   else fig('4 × 4 → 1','Global average pooling : 42 / 16 = 2,625. Une carte → un nombre, donc C cartes → un vecteur de taille C.')},
+ ctl(){sCtl.innerHTML=seg('pm','Type de pooling',['Max 2 × 2','Moyenne 2 × 2','Global (GAP)'],poolM)+`<p class="note">Le pooling rend aussi le réseau un peu moins sensible aux petits déplacements du motif.</p>`;bindSeg('pm',i=>{poolM=i;this.apply()})}},
+/* 5 ---------------------------------------------------------------- */
+{short:'Architecture',tag:['nt','Architecture'],title:'L\'architecture type d\'un CNN',
+ text:"Un CNN enchaîne des blocs convolution → ReLU → pooling, puis une partie de classification. Au fil des blocs, les cartes deviennent plus petites et plus nombreuses. Le global average pooling transforme chaque carte en un nombre ; la dernière couche Dense a une sortie par classe, avec softmax. Exemple du cours : image 64 × 64 × 3, 8 classes, padding « same ».",
+ cam:{p:[1,6.5,17],t:[0,1.3,0]},
+ build(){const Ls=[{s:'Entrée',d:[64,64,3],c:C_IND},{s:'Conv 32',d:[64,64,32],c:C_TEAL,p:896},{s:'Pool',d:[32,32,32],c:C_GRAY},{s:'Conv 64',d:[32,32,64],c:C_TEAL,p:18496},{s:'Pool',d:[16,16,64],c:C_GRAY},{s:'GAP',d:[64],c:C_HI},{s:'Dense 8',d:[8],c:C_CORAL,p:520}];
+   const dims=Ls.map(L=>L.d.length===3?{w:Math.max(0.09,0.028*L.d[2]),h:0.055*L.d[0]}:{w:0.3,h:0.035*L.d[0]});const gap=1.3,tot=dims.reduce((a,b)=>a+b.w,0)+gap*(Ls.length-1);let x=-tot/2;T.xs=[];
+   const lab=[];Ls.forEach((L,q)=>{const D=dims[q],cx=x+D.w/2;col(G,cx,0,D.w,D.h,L.d.length===3?D.h:0.3,L.c,1);T.xs.push(cx);
+     lab.push({cls:'big',text:L.d.join(' × '),pos:()=>new V3(cx,D.h+(q%2?0.95:0.35),0)},{text:L.s+(L.p?` · ${fr(L.p)}`:''),pos:()=>new V3(cx,-0.1,(L.d.length===3?D.h:0.3)/2+0.9)});x+=D.w+gap});
+   T.pulse=ball(G,C_HI,0.18,0.9);setLabels(lab);fig('19 912','paramètres au total (vérifié avec Keras dans le cours). Une seule couche dense sur la même image en demandait 1 572 992.')},
+ update(t){const u=(t%6)/6,x0=T.xs[0]-1,x1=T.xs[T.xs.length-1]+0.6;T.pulse.position.set(x0+(x1-x0)*u,1.2,0)},
+ ctl(){sCtl.innerHTML=`<div class="formula">[Conv → ReLU → Pool] × n → GAP → Dense(C, softmax)</div><p class="note">Les chiffres sous chaque bloc sont ses paramètres : (3 × 3 × 3 + 1) × 32 = 896, (3 × 3 × 32 + 1) × 64 = 18 496, (64 + 1) × 8 = 520.</p>`}},
+/* 6 ---------------------------------------------------------------- */
+{short:'Multi-échelle',tag:['nt','Champ récepteur'],title:'Champ récepteur, multi-échelle et convolution dilatée',
+ text:"Le champ récepteur d'un neurone est la zone de l'image qui influence sa valeur. Il grandit avec la taille du filtre et à chaque couche : deux 3 × 3 empilées voient 5 × 5 avec 18 poids par canal au lieu de 25. Une convolution dilatée espace les cases du filtre : 9 poids couvrent alors une zone plus large. Un CNN multi-échelle fait passer la même entrée dans plusieurs branches (3 × 3, 5 × 5, 7 × 7) puis concatène leurs cartes.",
+ cam:{p:[8,10,9],t:[0,1,0]},
+ build(){for(let i=0;i<9;i++)for(let j=0;j<9;j++)col(G,j-4,i-4,0.9,0.15,0.9,C_TILE,1);
+   const fp=(k,d,c,y)=>{const e=k+(k-1)*(d-1);if(d===1){col(G,0,0,k-0.1,0.14,k-0.1,c,0.38,y).castShadow=false;const w=wireBox(G,k-0.1,0.14,k-0.1,c);w.position.y=y+0.07}
+     else{for(let u=-1;u<=1;u++)for(let v=-1;v<=1;v++)col(G,v*d,u*d,0.85,0.2,0.85,c,0.9,y);const w=wireBox(G,e-0.1,0.02,e-0.1,c);w.position.y=y+0.01}};
+   const M6=[[3,1],[5,1],[7,1],[3,2],[3,3]];
+   if(rfM<5){const[k,d]=M6[rfM];fp(k,d,[C_TEAL,C_HI,C_CORAL,C_TEAL,C_TEAL][rfM],0.45);const e=k+(k-1)*(d-1);
+     setLabels([{cls:'big',text:d>1?`3 × 3 dilatée, d = ${d}`:`filtre ${k} × ${k}`,pos:()=>new V3(e/2,0.9,e/2)}]);
+     fig(`champ ${e} × ${e} · ${k*k} poids`,d>1?`Champ effectif = k + (k − 1)(d − 1) = 3 + 2 × ${d-1} = ${e}. Même nombre de poids qu'une 3 × 3.`:`Un neurone de la carte voit ${k} × ${k} pixels ; ${k*k} poids par canal d'entrée.`)}
+   else{fp(3,1,C_TEAL,0.45);fp(5,1,C_HI,0.85);fp(7,1,C_CORAL,1.25);const by=3.6,cy=5.6,cs=[C_TEAL,C_HI,C_CORAL];
+     [-3.2,0,3.2].forEach((x,q)=>{col(G,x,0,2.2,0.35,2.2,cs[q],0.95,by)});[0,1,2].forEach(q=>col(G,0,0,2.2,0.3,2.2,cs[q],0.95,cy+q*0.32));
+     const ln=segs(G,6,C_GRAY,0.9);[-3.2,0,3.2].forEach((x,q)=>{ln.put(q,new V3(0,1.4,0),new V3(x,by,0));ln.put(q+3,new V3(x,by+0.35,0),new V3(0,cy,0))});ln.flush();
+     setLabels([{text:'branche 3 × 3',pos:()=>new V3(-3.2,by+0.7,0)},{text:'branche 5 × 5',pos:()=>new V3(0,by+0.7,0)},{text:'branche 7 × 7',pos:()=>new V3(3.2,by+0.7,0)},{cls:'big',text:'concaténation des canaux',pos:()=>new V3(0,cy+1.25,0)}]);
+     fig('3 branches → 1 volume','Les cartes de même taille (padding « same ») sont empilées : C₃ + C₅ + C₇ canaux en sortie.')}},
+ ctl(){sCtl.innerHTML=seg('rf','Filtre',['3 × 3','5 × 5','7 × 7','3 × 3 dilatée d = 2','3 × 3 dilatée d = 3','Multi-branches'],rfM)+`<div class="formula">poids d'une branche = k × k × C_entrée × C_sortie (+ C_sortie biais)</div>`;bindSeg('rf',i=>{rfM=i;rebuild()})}},
+/* 7 ---------------------------------------------------------------- */
+{short:'ResNet',tag:['nt','Architectures repères'],title:'ResNet, apprentissage par transfert, EfficientNet',
+ text:"Dans un bloc résiduel, les couches apprennent une correction F(x) qu'on ajoute à leur entrée : y = F(x) + x. Le gradient passe aussi par le raccourci, ce qui permet d'entraîner plus de 100 couches. En apprentissage par transfert, on reprend un réseau déjà entraîné (souvent sur ImageNet) : on gèle sa base et on entraîne une nouvelle tête, puis le fine-tuning dégèle les derniers blocs avec un petit taux d'apprentissage. EfficientNet agrandit ensemble profondeur, largeur et résolution avec un même coefficient φ.",
+ cam:{p:[0,6.5,14],t:[0,1.4,0]},
+ build(){T.b=[];for(let i=0;i<8;i++)T.b.push(col(G,-6.3+i*1.4,0,0.5,2.4,2.4,C_TEAL,1));T.head=col(G,5.6,0,0.6,1.2,1.2,C_CORAL,1,0.6);
+   polyline(G,[new V3(-7.6,1.2,0),new V3(5.3,1.2,0)],C_GRAY,1);T.arcs=[];
+   for(let q=0;q<4;q++){const xa=-6.3+2*q*1.4-0.6,xb=-6.3+(2*q+1)*1.4+0.6,pts=quad(new V3(xa,1.2,0),new V3((xa+xb)/2,4.4,0),new V3(xb,1.2,0));polyline(G,pts,C_INK,1);const nd=ball(G,C_INK,0.16);nd.position.set(xb,1.2,0);T.arcs.push(pts)}
+   T.p1=ball(G,C_HI,0.14);T.p2=ball(G,C_HI,0.14);
+   setLabels([{cls:'big',text:'y = F(x) + x',pos:()=>new V3(-5.6,3.75,0),show:()=>resM===0},{text:'raccourci',pos:()=>new V3(-0.0,3.75,0),show:()=>resM===0},
+     {cls:'big',text:'base pré-entraînée, gelée',pos:()=>new V3(-1.4,2.9,1.2),show:()=>resM>0},{cls:'big',text:'nouvelle tête',pos:()=>new V3(5.6,2.1,0.6),show:()=>resM>0},{text:'dégelés',pos:()=>new V3(3.5,2.9,1.2),show:()=>resM===2}]);this.apply()},
+ apply(){T.b.forEach((b,i)=>sm(b,null,resM===0?C_TEAL:resM===2&&i>=6?C_TEAL:C_TILE));sm(T.head,null,resM===0?C_CORAL:C_TEAL);
+   [['y = F(x) + x','Si F(x) = 0, le bloc laisse passer x tel quel : ajouter des blocs ne peut pas dégrader le réseau.'],['≈ 25,6 M','paramètres dans ResNet50 (ImageNet). Base gelée : seuls les poids de la tête sont mis à jour.'],['2 étapes','1) tête seule, base gelée ; 2) dégeler les derniers blocs et réentraîner avec un taux d\'apprentissage plus petit.']].forEach((f,i)=>{if(i===resM)fig(...f)})},
+ update(t){const u=(t%4)/4;T.p1.position.set(-7.6+12.9*u,1.2,0);const q=Math.min(3,Math.floor(u*4)),v=(u*4)%1,pts=T.arcs[q];T.p2.position.copy(pts[Math.min(pts.length-1,Math.floor(v*pts.length))]);T.p2.userData.hide=resM!==0},
+ ctl(){sCtl.innerHTML=seg('rm','Vue',['Connexions résiduelles','Transfert : base gelée','Fine-tuning'],resM)+`<div class="formula">EfficientNet : profondeur α^φ, largeur β^φ, résolution γ^φ<br>avec α · β² · γ² ≈ 2</div><p class="note">Un réseau pré-entraîné attend ses entrées dans le format de son pré-entraînement : taille d'image et normalisation (fonction preprocess_input de Keras).</p>`;bindSeg('rm',i=>{resM=i;this.apply()})}},
+/* 8 ---------------------------------------------------------------- */
+{short:'Transformer',tag:['nt','Attention'],title:'Un Transformer sur les cartes du CNN',
+ text:"Le CNN produit une carte H′ × W′ × C. Chaque position devient un token (un vecteur de taille C), auquel on ajoute un encodage de position. Dans l'auto-attention, chaque token calcule une moyenne pondérée de tous les tokens : il voit toute l'image en une couche, là où une convolution 3 × 3 ne voit que ses voisins. Un bloc Transformer Encoder enchaîne attention multi-têtes, MLP, connexions résiduelles et normalisation (LayerNorm).",
+ cam:{p:[7,9,9.5],t:[0,1,0]},
+ build(){const sp=1.6;T.tok=[];T.top=[];for(let k=0;k<16;k++){const i=Math.floor(k/4),j=k%4,cs=[];for(let q=0;q<4;q++)cs.push(col(G,(j-1.5)*sp,(i-1.5)*sp,0.6,0.26,0.6,C_BG.clone().lerp(C_TEAL,0.3+0.7*rnd()),1,q*0.3));T.tok.push(cs);T.top.push(new V3((j-1.5)*sp,1.2,(i-1.5)*sp))}
+   T.E=[...Array(16)].map(()=>[...Array(8)].map(()=>rnd()*2-1));T.rods=[...Array(16)].map(()=>rod(G,C_HI,0.95));T.q=-1;T.qi=0;
+   setLabels([{cls:'big',text:'requête',pos:()=>T.top[T.q<0?0:T.q].clone().add(new V3(0,1.5,0))}]);this.setQ(5)},
+ setQ(q){if(T.q>=0)T.tok[T.q].forEach(c=>sm(c,null,C_BG.clone().lerp(C_TEAL,0.7)));T.q=q;T.tok[q].forEach(c=>sm(c,null,C_HI));
+   const sc=T.E.map(e=>e.reduce((a,v,d)=>a+v*T.E[q][d],0)/Math.sqrt(8)),mx=Math.max(...sc),ex=sc.map(v=>Math.exp(v-mx)),Z=ex.reduce((a,b)=>a+b);T.w=ex.map(v=>v/Z);
+   const qi=Math.floor(q/4),qj=q%4,nb=T.w.map((_,k)=>Math.max(Math.abs(Math.floor(k/4)-qi),Math.abs(k%4-qj))<=1);T.nb=nb;
+   const wmax=Math.max(...T.w);const a=T.top[q].clone().add(new V3(0,1.1,0));
+   T.rods.forEach((r,k)=>{const show=k!==q&&(attM===0||nb[k]);r.userData.hide=!show;r.material.color.copy(attM===0?C_HI:C_GRAY);r.setAB(a,T.top[k].clone().add(new V3(0,0.05,0)),attM===0?0.015+0.12*T.w[k]/wmax:0.04)});
+   if(attM===0)fig('16 tokens','Poids d\'attention de la requête vers les 16 tokens (épaisseur des tiges). Ils somment à 1 ; le plus fort vaut '+f2(wmax)+'.');
+   else fig(`${nb.filter(Boolean).length} voisins`,'Une convolution 3 × 3 ne relie la position qu\'à son voisinage immédiat, avec les mêmes poids partout.')},
+ update(t){const P=[5,6,10,9,0,15,3,12],k=Math.floor(t/2.4)%P.length;if(k!==T.qi){T.qi=k;this.setQ(P[k])}},
+ ctl(){sCtl.innerHTML=seg('am','Comparer',['Auto-attention (globale)','Convolution 3 × 3 (locale)'],attM)+`<div class="formula">Attention(Q, K, V) = softmax(Q·Kᵀ / √d) · V</div><p class="note">Le coût de l'attention croît comme le carré du nombre de tokens : on l'applique sur la petite carte de sortie du CNN, pas sur les pixels.</p>`;bindSeg('am',i=>{attM=i;this.setQ(T.q)})}},
+/* 9 ---------------------------------------------------------------- */
+{short:'Siamois',tag:['nt','Apprentissage métrique'],title:'Réseau siamois : apprendre une distance',
+ text:"Un réseau siamois applique le même encodeur aux deux images d'une paire : les deux branches partagent leurs poids, c'est une seule copie du réseau. Chaque image devient un point f(x) d'un espace de représentation. L'entraînement rapproche les points d'une même classe et éloigne ceux de classes différentes au-delà d'une marge m. On classe ensuite une image par sa distance aux exemples ou aux centres de chaque classe ; t-SNE ou PCA servent à visualiser cet espace.",
+ cam:{p:[9,7.5,11.5],t:[0,3.3,0]},
+ build(){[-3,3].forEach((x,s)=>{for(let k=0;k<100;k++){const i=Math.floor(k/10),j=k%10,c=BEAN[k].map(v=>Math.min(1,v*(s?1.12:0.9)));const m=col(G,x+(j-4.5)*0.22,(i-4.5)*0.22,0.2,0.06,0.2,0xffffff);m.material.color.setRGB(...c)}
+     [[2,0.9],[1.5,1.55],[1,2.2]].forEach(([w,y])=>col(G,x,0,w,0.35,w,C_TEAL,1,y))});
+   const sh=segs(G,1,C_TEAL,1);sh.put(0,new V3(-2,1.7,0),new V3(2,1.7,0));sh.flush();
+   const box=wireBox(G,6,3,5,C_GRAY,0.8);box.position.set(0,5.4,0);
+   const cen=[new V3(-1.7,4.7,-1.2),new V3(1.7,6.1,0.4),new V3(0.2,4.6,1.7)],CC=[C_CORAL,C_TEAL,C_IND];T.pts=[];
+   for(let k=0;k<18;k++){const c=Math.floor(k/6),b=ball(G,CC[c],0.15);const a=new V3((rnd()-0.5)*5.4,4.1+rnd()*2.6,(rnd()-0.5)*4.4),z=cen[c].clone().add(new V3((rnd()-0.5)*0.8,(rnd()-0.5)*0.6,(rnd()-0.5)*0.8));b.userData={a,z};b.position.copy(a);T.pts.push(b)}
+   T.pair=segs(G,1,C_TEAL,1);T.link=segs(G,2,C_GRAY,0.6);
+   setLabels([{text:'mêmes poids',cls:'big',pos:()=>new V3(0,2.0,0)},{text:'image 1',pos:()=>new V3(-3,0.3,1.4)},{text:'image 2',pos:()=>new V3(3,0.3,1.4)},
+     {cls:'big',textFn:()=>'d = '+f2(T.d||0),pos:()=>T.mid||new V3()},{text:'espace des représentations f(x)',pos:()=>new V3(-3,7.1,-2.5)}])},
+ update(t){const e=smooth01(((t%10)-1.2)/5.5);T.pts.forEach(b=>b.position.lerpVectors(b.userData.a,b.userData.z,e));
+   const A=T.pts[0],B=T.pts[siamM===0?1:7];T.pair.put(0,A.position,B.position);T.pair.material.color.copy(siamM===0?C_TEAL:C_CORAL);T.pair.flush();
+   T.link.put(0,new V3(-3,2.4,0),A.position);T.link.put(1,new V3(3,2.4,0),B.position);T.link.flush();
+   T.d=A.position.distanceTo(B.position);T.mid=A.position.clone().add(B.position).multiplyScalar(0.5).add(new V3(0,0.25,0));
+   fig('d = '+f2(T.d),siamM===0?'Paire de même classe (y = 1) : la perte pousse d vers 0.':'Paire de classes différentes (y = 0) : la perte pousse d au-delà de la marge m.')},
+ ctl(){sCtl.innerHTML=seg('sm','Paire observée',['Même classe','Classes différentes'],siamM)+`<div class="formula">Contrastive : L = y·d² + (1 − y)·max(0, m − d)²<br>Triplet : L = max(0, d(a, p) − d(a, n) + m)</div>`;bindSeg('sm',i=>{siamM=i})}},
+/* 10 --------------------------------------------------------------- */
+{short:'ANFIS',tag:['nt','Neuro-flou'],title:'ANFIS : des règles floues apprises comme un réseau',
+ text:"En logique floue, une valeur appartient « plus ou moins » à un ensemble : μ(x) entre 0 et 1, ici des gaussiennes faible, moyen, élevé. ANFIS (Takagi-Sugeno) est organisé en 5 couches : fuzzification, règles (le ET est un produit), normalisation des poids, conséquents linéaires, somme. La surface montre la force w = μA(x₁) · μB(x₂) d'une règle sur tout le plan (x₁, x₂). Les barres à droite sont les 9 règles normalisées pour le point choisi.",
+ cam:{p:[8.5,8,10],t:[1.2,1,0]},
+ build(){const MF=c=>x=>Math.exp(-((x-c)**2)/(2*0.18*0.18));T.mf=[MF(0),MF(0.5),MF(1)];
+   const geo=new THREE.PlaneGeometry(6,6,48,48);geo.rotateX(-Math.PI/2);geo.setAttribute('color',new THREE.Float32BufferAttribute(new Float32Array(geo.attributes.position.count*3),3));
+   T.surf=new THREE.Mesh(geo,mat(0xffffff,0.95,{vertexColors:true,side:THREE.DoubleSide}));T.surf.position.x=-1.2;G.add(T.surf);
+   T.mfx=[0,1,2].map(a=>polyline(G,[...Array(41)].map((_,s)=>new V3(-4.2+6*s/40,1.6*T.mf[a](s/40),-3.4)),[C_GRAY,C_TEAL,C_CORAL][a]));
+   T.mfz=[0,1,2].map(a=>polyline(G,[...Array(41)].map((_,s)=>new V3(-4.6,1.6*T.mf[a](s/40),-3+6*s/40)),[C_GRAY,C_TEAL,C_CORAL][a]));
+   T.mk=ball(G,C_INK,0.13);T.stick=rod(G,C_INK,0.8);T.bars=[];for(let a=0;a<3;a++)for(let b=0;b<3;b++)T.bars.push(col(G,3.6+b*0.75,(a-1)*0.75,0.6,0.05,0.6,C_TEAL));
+   const N3=['faible','moyen','élevé'];setLabels([{text:'x₁ →',pos:()=>new V3(2.2,0.2,-3.4)},{text:'x₂ →',pos:()=>new V3(-4.6,0.2,3.2)},{cls:'big',text:'9 règles (w̄)',pos:()=>new V3(4.35,2.7,-1.2)},
+     {text:'μ(x₁)',pos:()=>new V3(-4.2,1.9,-3.4)},{cls:'big',textFn:()=>`SI x₁ ${N3[anA]} ET x₂ ${N3[anB]}`,pos:()=>new V3(-1.2,3.3,0)}]);this.apply()},
+ apply(){const g=T.surf.geometry,P=g.attributes.position,Cc=g.attributes.color,mA=T.mf[anA],mB=T.mf[anB];
+   for(let v=0;v<P.count;v++){const x1=(P.getX(v)+3)/6,x2=(P.getZ(v)+3)/6,w=mA(x1)*mB(x2);P.setY(v,2.6*w);const c=C_BG.clone().lerp(C_HI,w);Cc.setXYZ(v,c.r,c.g,c.b)}
+   P.needsUpdate=true;Cc.needsUpdate=true;g.computeVertexNormals();
+   T.mfx.forEach((l,a)=>l.material.userData.op=a===anA?1:0.3);T.mfz.forEach((l,a)=>l.material.userData.op=a===anB?1:0.3);
+   const W9=[];for(let a=0;a<3;a++)for(let b=0;b<3;b++)W9.push(T.mf[a](anX1)*T.mf[b](anX2));const Z=W9.reduce((p,q)=>p+q,0)||1;
+   W9.forEach((w,k)=>{const a=Math.floor(k/3),b=k%3,sel=a===anA&&b===anB;sm(T.bars[k],0.05+2.4*w/Z,sel?C_HI:C_BG.clone().lerp(C_TEAL,0.75))});
+   const w=T.mf[anA](anX1)*T.mf[anB](anX2),px=-1.2-3+6*anX1,pz=-3+6*anX2;T.mk.position.set(px,2.6*w+0.12,pz);T.stick.setAB(new V3(px,0,pz),new V3(px,2.6*w,pz),0.02);
+   fig('w = '+f2(T.mf[anA](anX1))+' × '+f2(T.mf[anB](anX2))+' = '+f2(w),'Force de la règle choisie au point (x₁, x₂) ; poids normalisé w̄ = '+f2(w/Z)+'. La sortie est Σ w̄ᵢ · (pᵢ x₁ + qᵢ x₂ + rᵢ).');
+   const rc=$('rc');if(rc)rc.textContent=`3^${anN} = ${fr(3**anN)} règles`},
+ ctl(){const N3=['faible','moyen','élevé'];sCtl.innerHTML=seg('aa','Ensemble flou de x₁',N3,anA)+seg('ab','Ensemble flou de x₂',N3,anB)+
+   `<label for="x1">Point x₁ <output id="x1o">${f2(anX1)}</output><input type="range" id="x1" min="0" max="1" step="0.05" value="${anX1}"></label><label for="x2">Point x₂ <output id="x2o">${f2(anX2)}</output><input type="range" id="x2" min="0" max="1" step="0.05" value="${anX2}"></label>
+   <label for="nf">Nombre d'entrées de l'ANFIS (3 ensembles chacune) <output id="nfo">${anN}</output><input type="range" id="nf" min="2" max="12" step="1" value="${anN}"></label><div class="formula" id="rc"></div><p class="note">Les règles explosent avec le nombre d'entrées (m^n) : l'ANFIS reçoit donc un vecteur réduit (PCA ou sélection de caractéristiques).</p>`;
+   bindSeg('aa',i=>{anA=i;this.apply()});bindSeg('ab',i=>{anB=i;this.apply()});
+   $('x1').oninput=e=>{anX1=+e.target.value;$('x1o').textContent=f2(anX1);this.apply()};$('x2').oninput=e=>{anX2=+e.target.value;$('x2o').textContent=f2(anX2);this.apply()};
+   $('nf').oninput=e=>{anN=+e.target.value;$('nfo').textContent=anN;this.apply()};this.apply()}},
+/* 11 --------------------------------------------------------------- */
+{short:'Textures',tag:['nt','Descripteurs'],title:'Descripteurs de texture : LBP, GLCM, Gabor, HOG',
+ text:"Ces descripteurs sont calculés par une formule fixée à l'avance, alors qu'un CNN apprend ses filtres. Chacun résume l'image en un vecteur de nombres qu'on peut donner à un classifieur classique ou combiner aux caractéristiques d'un CNN. LBP code le voisinage de chaque pixel, la GLCM compte les paires de niveaux de gris voisins, Gabor est un filtre de convolution orienté, HOG fait l'histogramme des orientations du gradient.",
+ cam:{p:[7,9,10],t:[0.8,1,0]},
+ build(){[this.lbp,this.glcm,this.gabor,this.hog][texM].call(this)},
+ lbp(){T.cols=[];for(let k=0;k<9;k++)T.cols.push(col(G,(k%3-1)*1.35,(Math.floor(k/3)-1)*1.35,1.15,0.2,1.15,C_TILE));T.ord=[0,1,2,5,8,7,6,3];T.k=-1;
+   setLabels([...Array(9)].map((_,k)=>({cls:k===4?'big':'',textFn:()=>T.nb?(k===4?`centre ${T.nb[4]}`:`${T.nb[k]} → ${T.nb[k]>=T.nb[4]?1:0}`):'',pos:()=>new V3((k%3-1)*1.35,T.cols[k].scale.y+0.35,(Math.floor(k/3)-1)*1.35)})));this.newNb()},
+ newNb(){T.nb=[...Array(9)].map(()=>40+Math.floor(rnd()*180));T.nb[4]=90+Math.floor(rnd()*80);
+   T.nb.forEach((v,k)=>sm(T.cols[k],0.2+1.6*v/255,k===4?C_HI:v>=T.nb[4]?C_TEAL:C_TILE));const bits=T.ord.map(k=>T.nb[k]>=T.nb[4]?1:0).join('');
+   fig(`${bits}₂ = ${parseInt(bits,2)}`,"Bits lus dans le sens horaire depuis le coin haut-gauche : 1 si le voisin ≥ centre. L'histogramme de ces codes sur l'image est le descripteur LBP.")},
+ glcm(){const I=[[0,0,1,1,2],[0,1,1,2,2],[1,1,2,3,3],[1,2,2,3,3],[2,2,3,3,3]];T.I=I;T.ic=[];for(let i=0;i<5;i++)for(let j=0;j<5;j++)T.ic.push(col(G,j-5.2,i-2,0.9,0.25+0.45*I[i][j],0.9,C_BG.clone().lerp(C_INK,I[i][j]/3*0.85)));
+   const Cn=[...Array(4)].map(()=>Array(4).fill(0));T.pairs=[];for(let i=0;i<5;i++)for(let j=0;j<4;j++){Cn[I[i][j]][I[i][j+1]]++;T.pairs.push([i*5+j,i*5+j+1])}
+   const tot=T.pairs.length,P=Cn.map(r=>r.map(v=>v/tot)),mx=Math.max(...Cn.flat());T.bar=[];
+   for(let a=0;a<4;a++)for(let b=0;b<4;b++)T.bar.push(col(G,b*1.05+1.3,(a-1.5)*1.05,0.9,0.04+3*Cn[a][b]/mx,0.9,a===b?C_TEAL:C_HI,1));
+   let con=0,hom=0,asm=0,mi=0,mj=0;for(let a=0;a<4;a++)for(let b=0;b<4;b++){const p=P[a][b];con+=p*(a-b)**2;hom+=p/(1+(a-b)**2);asm+=p*p;mi+=a*p;mj+=b*p}
+   let si=0,sj=0,cov=0;for(let a=0;a<4;a++)for(let b=0;b<4;b++){const p=P[a][b];si+=p*(a-mi)**2;sj+=p*(b-mj)**2;cov+=p*(a-mi)*(b-mj)}const cor=cov/Math.sqrt(si*sj);
+   const lab=[];for(let a=0;a<4;a++)for(let b=0;b<4;b++)if(Cn[a][b])lab.push({cls:'n',text:String(Cn[a][b]),pos:()=>new V3(b*1.05+1.3,0.2+3*Cn[a][b]/mx,(a-1.5)*1.05)});
+   lab.push({cls:'big',text:'image 5 × 5, 4 niveaux',pos:()=>new V3(-5.2,2.2,-2.6)},{cls:'big',text:'GLCM : i en lignes, j en colonnes',pos:()=>new V3(2.9,3.6,-2.2)});setLabels(lab);T.k=-1;
+   fig(`contraste ${f2(con)} · homogénéité ${f2(hom)}`,`d = 1, θ = 0° (voisin de droite), ${tot} paires, normalisée. Énergie √ΣP² = ${f2(Math.sqrt(asm))} ; corrélation = ${f2(cor)}.`)},
+ gabor(){const th=[0,45,90,135][gabT]*Math.PI/180,lam=[4,6,8][gabL],sig=0.56*lam,gam=0.5,R=10;
+   for(let y=-R;y<=R;y++)for(let x=-R;x<=R;x++){const xp=x*Math.cos(th)+y*Math.sin(th),yp=-x*Math.sin(th)+y*Math.cos(th),g=Math.exp(-(xp*xp+gam*gam*yp*yp)/(2*sig*sig))*Math.cos(2*Math.PI*xp/lam),h=Math.max(0.01,1.8*Math.abs(g));
+     col(G,x*0.3,y*0.3,0.27,h,0.27,C_BG.clone().lerp(g>=0?C_TEAL:C_CORAL,Math.min(1,0.25+Math.abs(g))),1,g>=0?2:2-h)}
+   setLabels([{cls:'big',text:'valeurs positives',pos:()=>new V3(0,4.1,0)},{text:'valeurs négatives (sous le plan)',pos:()=>new V3(3.2,1.2,3.2)}]);
+   fig(`θ = ${[0,45,90,135][gabT]}° · λ = ${lam}`,"Noyau 21 × 21 utilisé comme filtre de convolution. Il réagit aux rayures d'orientation θ et de période λ ; un banc de filtres (plusieurs θ et λ) donne un vecteur de réponses.")},
+ hog(){const I=[];for(let i=0;i<8;i++)for(let j=0;j<8;j++)I.push(40+170/(1+Math.exp(-(j-0.6*i-2.2)*1.6)));const at=(i,j)=>I[Math.min(7,Math.max(0,i))*8+Math.min(7,Math.max(0,j))];
+   const H=Array(9).fill(0),mags=[],angs=[];for(let i=0;i<8;i++)for(let j=0;j<8;j++){const gx=at(i,j+1)-at(i,j-1),gy=at(i+1,j)-at(i-1,j),m=Math.hypot(gx,gy);let a=Math.atan2(gy,gx)*180/Math.PI;if(a<0)a+=180;if(a>=180)a-=180;mags.push(m);angs.push(a);H[Math.floor(a/20)%9]+=m}
+   const mm=Math.max(...mags),hm=Math.max(...H);for(let k=0;k<64;k++){const i=Math.floor(k/8),j=k%8,x=(j-3.5)*0.7,z=(i-3.5)*0.7,h=0.2+1.2*I[k]/255;col(G,x,z,0.62,h,0.62,C_BG.clone().lerp(C_INK,I[k]/255*0.8));
+     if(mags[k]>mm*0.08){const L=0.32*mags[k]/mm,a=angs[k]*Math.PI/180,dx=Math.cos(a)*L,dz=Math.sin(a)*L;rod(G,C_HI,1).setAB(new V3(x-dx,h+0.06,z-dz),new V3(x+dx,h+0.06,z+dz),0.035)}}
+   const lab=[];H.forEach((v,b)=>{col(G,4.4,(b-4)*0.62,0.5,0.05+2.8*v/hm,0.5,C_HI);if(b%2===0)lab.push({cls:'n',text:`${b*20}°`,pos:()=>new V3(4.95,0.1,(b-4)*0.62)})});
+   lab.push({cls:'big',text:'histogramme 9 orientations',pos:()=>new V3(4.4,3.3,-2.6)},{cls:'big',text:'cellule 8 × 8',pos:()=>new V3(-2.4,1.9,-2.8)});setLabels(lab);
+   const best=H.indexOf(hm);fig(`pic à ${best*20}–${best*20+20}°`,"Gradient gx, gy par différences centrées ; chaque pixel vote pour son orientation (0–180°) avec un poids égal à la norme du gradient. HOG concatène ces histogrammes, normalisés par blocs de 2 × 2 cellules.")},
+ update(t){if(texM===0){const k=Math.floor(t/3);if(k!==T.k){if(T.k>=0)this.newNb();T.k=k}}
+   if(texM===1){const k=Math.floor(t/0.6)%T.pairs.length;if(k!==T.k){if(T.k>=0)T.pairs[T.k].forEach(q=>sm(T.ic[q],null,C_BG.clone().lerp(C_INK,T.I[Math.floor(q/5)][q%5]/3*0.85)));T.k=k;T.pairs[k].forEach(q=>sm(T.ic[q],null,C_HI))}}},
+ ctl(){sCtl.innerHTML=seg('tx','Descripteur',['LBP','GLCM','Gabor','HOG'],texM)+`<div id="gabc"></div><div class="formula" id="txf"></div>`;
+   const F=['LBP = Σₚ s(gₚ − g_c) · 2ᵖ, s(u) = 1 si u ≥ 0','contraste = Σ P(i,j)(i − j)² · homogénéité = Σ P(i,j) / (1 + (i − j)²)','g = exp(−(x′² + γ²y′²) / 2σ²) · cos(2π x′ / λ)','m = √(gx² + gy²) · θ = atan2(gy, gx) mod 180°'];
+   const upd=()=>{$('txf').textContent=F[texM];$('gabc').innerHTML=texM===2?seg('gt','Orientation θ',['0°','45°','90°','135°'],gabT)+seg('gl','Période λ',['4','6','8'],gabL):'';
+     if(texM===2){bindSeg('gt',i=>{gabT=i;rebuild()});bindSeg('gl',i=>{gabL=i;rebuild()})}};
+   bindSeg('tx',i=>{texM=i;rebuild();upd()});upd()}},
+/* 12 --------------------------------------------------------------- */
+{short:'Augmentation',tag:['nt','Données'],title:'Augmentation de données et fuite de données',
+ text:"L'augmentation crée des variantes plausibles des images d'entraînement : rotation, retournement, translation, légère variation de luminosité. Elle ne s'applique qu'à l'entraînement. Le découpage entraînement / test doit éviter la fuite de données : si plusieurs images viennent de la même fève, elles vont toutes du même côté, sinon le modèle est testé sur des fèves qu'il a déjà vues et le score est trop optimiste.",
+ cam:{p:[3.5,8.5,14],t:[2.4,0.8,0]},
+ build(){T.img=new THREE.Group();T.img.position.set(-4,0,0);G.add(T.img);T.tiles=[];for(let k=0;k<100;k++){const m=col(T.img,((k%10)-4.5)*0.42,(Math.floor(k/10)-4.5)*0.42,0.4,0.15,0.4,0xffffff);m.material.color.setRGB(...BEAN[k]);T.tiles.push(m)}
+   T.ph=-1;T.cubes=[];T.side=[];for(let f=0;f<10;f++){const c=new Col().setHSL(f/10,0.55,0.5);for(let r=0;r<3;r++)T.cubes.push({m:col(G,0,0,0.42,0.42,0.42,c),f})}
+   for(let k=0;k<30;k++)T.side.push(rnd()<0.25?1:0);T.leak=segs(G,30,C_CORAL,1);this.apply();
+   const NAMES=['image d\'origine','rotation de 90°','retournement horizontal','translation','luminosité + 25 %'];
+   setLabels([{cls:'big',textFn:()=>NAMES[Math.max(0,T.ph)],pos:()=>new V3(-4,1.1,-2.4)},{cls:'big',text:'entraînement · 80 %',pos:()=>new V3(3,1.2,-1.6)},{cls:'big',text:'test · 20 %',pos:()=>new V3(7.6,1.2,-1.6)},{text:'chaque couleur = une fève, 3 images par fève',pos:()=>new V3(4.8,0.1,2.6)}])},
+ apply(){const tr=[],te=[];T.cubes.forEach((c,k)=>{const test=augM===0?T.side[k]:(c.f>=8?1:0);(test?te:tr).push(c)});
+   tr.forEach((c,q)=>sm(c.m,null,null,new V3(1.2+(q%6)*0.62,0,-0.9+Math.floor(q/6)*0.62)));te.forEach((c,q)=>sm(c.m,null,null,new V3(6.8+(q%3)*0.62,0,-0.9+Math.floor(q/3)*0.62)));
+   T.trS=new Set(tr.map(c=>c.f));T.teS=new Set(te.map(c=>c.f));const both=[...T.teS].filter(f=>T.trS.has(f)).length;
+   fig(augM===0?`${both} fèves des deux côtés`:'0 fève partagée',augM===0?"Découpage image par image : ces fèves sont vues à l'entraînement et retrouvées au test.":"Découpage par fève (groupe) : toutes les images d'une fève restent du même côté.")},
+ update(t){const ph=Math.floor((t%12.5)/2.5);if(ph!==T.ph){T.ph=ph;T.tiles.forEach((m,k)=>sm(m,null,new Col().setRGB(...BEAN[k].map(v=>Math.min(1,v*(ph===4?1.25:1))))))}
+   const tg={r:ph===1?Math.PI/2:0,s:ph===2?-1:1,x:ph===3?-3.16:-4};T.img.rotation.y+=(tg.r-T.img.rotation.y)*0.08;T.img.scale.x+=(tg.s-T.img.scale.x)*0.08;T.img.position.x+=(tg.x-T.img.position.x)*0.08;
+   T.leak.clear();let n=0;if(augM===0)for(let f=0;f<10;f++)if(T.trS.has(f)&&T.teS.has(f)){const a=T.cubes.find((c,k)=>c.f===f&&!T.side[k]),b=T.cubes.find((c,k)=>c.f===f&&T.side[k]);if(a&&b)T.leak.put(n++,a.m.position.clone().add(new V3(0,0.45,0)),b.m.position.clone().add(new V3(0,0.45,0)))}T.leak.flush()},
+ ctl(){sCtl.innerHTML=seg('au','Découpage',['Image par image (fuite)','Par fève (groupes)'],augM)+`<p class="note">scikit-learn : GroupShuffleSplit ou StratifiedGroupKFold (groupes + mêmes proportions de classes dans chaque pli). Les transformations restent plausibles : une fève retournée reste une fève.</p>`;bindSeg('au',i=>{augM=i;this.apply()})}},
+/* 13 --------------------------------------------------------------- */
+{short:'Métriques',tag:['nt','Évaluation'],title:'Évaluer un classifieur à plusieurs classes',
+ text:"La matrice de confusion croise la vraie classe (lignes) et la classe prédite (colonnes) ; la diagonale compte les bonnes réponses. Précision d'une classe : parmi les images prédites dans cette classe, la part de bonnes. Rappel : parmi les images de cette classe, la part retrouvée. En moyenne macro, chaque classe pèse autant. MCC et kappa de Cohen corrigent l'effet du hasard et du déséquilibre ; ROC-AUC se calcule une classe contre les autres à partir des probabilités.",
+ cam:{p:[0,9,11],t:[0,0.8,0]},
+ build(){T.b=[];for(let i=0;i<3;i++)for(let j=0;j<3;j++)T.b.push(col(G,(j-1)*1.8,(i-1)*1.8,1.55,0.05,1.55,i===j?C_TEAL:C_CORAL));
+   const lab=[];for(let k=0;k<9;k++)lab.push({cls:'n',textFn:()=>String(EXM[metM][Math.floor(k/3)][k%3]),pos:()=>new V3((k%3-1)*1.8,T.b[k].scale.y+0.3,(Math.floor(k/3)-1)*1.8)});
+   for(let q=0;q<3;q++){lab.push({text:`vraie C${q+1}`,pos:()=>new V3(-3.4,0.2,(q-1)*1.8)},{text:`prédite C${q+1}`,pos:()=>new V3((q-1)*1.8,0.2,-3)})}setLabels(lab);this.apply()},
+ apply(){const Mx=EXM[metM],mx=Math.max(...Mx.flat());T.b.forEach((b,k)=>sm(b,0.05+2*Mx[Math.floor(k/3)][k%3]/mx));const m=metrics(Mx);
+   fig('macro-F1 = '+f2(m.mF*100,1)+' %','Exemple fictif de 150 images. MCC = '+f2(m.mcc)+' ; kappa = '+f2(m.kappa)+'.');
+   const r=(n,v)=>`<tr><td>${n}</td><td>${v}</td></tr>`,p=v=>f2(v*100,1)+' %';const el=$('mtab');if(el)el.innerHTML=r('Accuracy',p(m.acc))+r('Précision macro',p(m.mP))+r('Rappel macro',p(m.mR))+r('F1 macro',p(m.mF))+r('MCC',f2(m.mcc))+r('Kappa de Cohen',f2(m.kappa))+m.F.map((f,k)=>r(`F1 classe C${k+1}`,p(f))).join('')},
+ ctl(){sCtl.innerHTML=seg('me','Matrice d\'exemple',['Exemple 1','Exemple 2','Exemple 3'],metM)+`<table class="mtab" id="mtab"></table><div class="formula">F1 = 2·P·R / (P + R) · κ = (pₒ − pₑ) / (1 − pₑ)</div><p class="note">Validation croisée stratifiée en k plis, expériences répétées avec plusieurs graines : on rapporte moyenne ± écart-type.</p>`;bindSeg('me',i=>{metM=i;this.apply()});this.apply()}},
+/* 14 --------------------------------------------------------------- */
+{short:'Grad-CAM',tag:['nt','Interprétabilité'],title:'Grad-CAM : où regarde le CNN ?',
+ text:"Grad-CAM part des cartes Aᵏ de la dernière couche convolutive. Pour la classe c, il moyenne le gradient du score yᶜ sur chaque carte : c'est son poids αₖ. La somme pondérée des cartes, passée dans ReLU puis agrandie à la taille de l'image, montre les zones qui augmentent le score de la classe. SHAP fait un travail voisin sur des caractéristiques tabulaires (couleur, texture) : la contribution de chacune à une prédiction.",
+ cam:{p:[6,10.5,12.5],t:[0,2.1,0]},
+ build(){for(let k=0;k<100;k++){const m=col(G,((k%10)-4.5)*0.52,(Math.floor(k/10)-4.5)*0.52,0.5,0.08,0.5,0xffffff);m.material.color.setRGB(...BEAN[k])}
+   const g=(i,j,ci,cj,s)=>Math.exp(-((i-ci)**2+(j-cj)**2)/(2*s*s));
+   const A=[[...Array(25)].map((_,k)=>g(Math.floor(k/5),k%5,2,2,1.3)),[...Array(25)].map((_,k)=>Math.exp(-((Math.floor(k/5)-2)**2)/0.6)*(Math.abs(k%5-2)<2?1:0.3)),[...Array(25)].map((_,k)=>1-g(Math.floor(k/5),k%5,2,2,1.4)),[...Array(25)].map(()=>rnd()*0.5)];
+   const al=[0.9,0.6,-0.7,0.05];const H=[...Array(25)].map((_,k)=>Math.max(0,A.reduce((s,a,q)=>s+al[q]*a[k],0))),hm=Math.max(...H);
+   const xs=[-4.5,-1.5,1.5,4.5],lab=[];A.forEach((a,q)=>{a.forEach((v,k)=>col(G,xs[q]+((k%5)-2)*0.42,((Math.floor(k/5))-2)*0.42-0.5,0.38,0.05+0.9*v,0.38,C_BG.clone().lerp(C_TEAL,v),1,3.4));
+     lab.push({cls:'big',text:`A${q+1} · α = ${f2(al[q],2)}`,pos:()=>new V3(xs[q],4.75,-1.6)})});
+   const ln=segs(G,4,C_GRAY,0.7);xs.forEach((x,q)=>ln.put(q,new V3(x,3.4,-0.5),new V3(0,0.3,0)));ln.flush();
+   for(let k=0;k<100;k++){const i=Math.floor(Math.floor(k/10)/2),j=Math.floor((k%10)/2),v=H[i*5+j]/hm;if(v>0.05){const m=col(G,((k%10)-4.5)*0.52,(Math.floor(k/10)-4.5)*0.52,0.5,0.04,0.5,C_HI,0.75*v,0.09);m.castShadow=false}}
+   lab.push({text:'carte Grad-CAM posée sur l\'image',pos:()=>new V3(0,0.4,3)});setLabels(lab);
+   fig('L = ReLU(Σ αₖ Aᵏ)','Cartes simulées : A1 suit le corps de la fève, A2 le sillon, A3 le fond (poids négatif), A4 du bruit (poids presque nul).')},
+ ctl(){sCtl.innerHTML=`<div class="formula">αₖᶜ = (1 / Z) Σᵢⱼ ∂yᶜ / ∂Aᵏᵢⱼ</div><p class="note">La résolution de la carte est celle de la dernière couche convolutive : elle reste grossière. Une zone chaude montre une corrélation avec la décision, pas une explication complète.</p>`}}
+];
+
+const SC_MC=S2[1];
+/* =====================================================================
+   PARTIE 1 (suite) · sections 2 à 13 du cours
+   ===================================================================== */
+let cvImg=0,cvF=0,prmL=0,rfN=2,trM=0,hiM=-1,memoM=0,rgbSplit=true;
+const KER=[
+  {n:'[1, 0, −1] × 3 lignes',w:[[1,0,-1],[1,0,-1],[1,0,-1]]},
+  {n:'Sobel vertical',w:[[1,0,-1],[2,0,-2],[1,0,-1]]},
+  {n:'Sobel horizontal',w:[[1,2,1],[0,0,0],[-1,-2,-1]]},
+  {n:'Moyenne 5 × 5',w:[...Array(5)].map(()=>Array(5).fill(1/25))}];
+const IMGS=[
+  {n:'Bord vertical',a:[...Array(6)].map(()=>[1,1,1,0,0,0])},
+  {n:'Carré sombre',a:[...Array(8)].map((_,i)=>[...Array(8)].map((_,j)=>(i>=2&&i<=5&&j>=2&&j<=5)?0:1))}];
+const fmtW=v=>Math.abs(v-1/25)<1e-9?'1/25':String(v).replace('-','−');
+const fmtV=v=>(Math.round(v*100)/100).toLocaleString('fr-FR').replace('-','−');
+
+const SC_RGB={short:'Couleur',tag:['co','Cours · §2'],title:'Une image couleur = trois tableaux empilés',
+ text:"Une image couleur est faite de trois tableaux superposés : les canaux rouge, vert et bleu. C'est un volume hauteur × largeur × 3. Une image satellite peut en avoir davantage, un canal par bande spectrale. L'animation sépare puis réempile les trois canaux de la même fève.",
+ cam:{p:[8.5,7,10],t:[0,1.6,0]},
+ build(){T.L=[];const sp=0.55,PC=[new Col(0xD23A2A),new Col(0x2E9A45),new Col(0x2F5FC9)];
+   for(let L=0;L<3;L++){const arr=[];for(let k=0;k<100;k++){const i=Math.floor(k/10),j=k%10,v=BEAN[k][L];arr.push(col(G,(j-4.5)*sp,(i-4.5)*sp,0.5,0.12,0.5,C_BG.clone().lerp(PC[L],0.15+0.85*v),1,0))}T.L.push(arr)}
+   T.top=[];for(let k=0;k<100;k++){const i=Math.floor(k/10),j=k%10,m=col(G,(j-4.5)*sp,(i-4.5)*sp,0.5,0.06,0.5,0xffffff,1,0);m.material.color.setRGB(...BEAN[k]);T.top.push(m)}
+   setLabels([{cls:'big',text:'R · rouge',pos:()=>new V3(-3.4,T.L[0][0].position.y+0.3,0)},{cls:'big',text:'G · vert',pos:()=>new V3(-3.4,T.L[1][0].position.y+0.3,0)},{cls:'big',text:'B · bleu',pos:()=>new V3(-3.4,T.L[2][0].position.y+0.3,0)},{text:'image vue à l\'écran',pos:()=>new V3(-3.4,T.top[0].position.y+0.35,0)}]);
+   fig('10 × 10 × 3','= 300 nombres pour cette petite image ; 64 × 64 × 3 = 12 288 nombres pour celle du cours.')},
+ update(t){const sep=rgbSplit?0.5-0.5*Math.cos(t*0.9):1;[2,1,0].forEach((L,q)=>T.L[L].forEach(m=>m.position.y=q*(0.14+1.25*sep)));T.top.forEach(m=>m.position.y=3*(0.14+1.25*sep)+0.2)},
+ ctl(){sCtl.innerHTML=seg('rg','Animation',['Séparer et empiler','Canaux séparés'],rgbSplit?0:1);bindSeg('rg',i=>{rgbSplit=i===0})}};
+
+const SC_CONV={short:'Convolution',tag:['co','Cours · §3'],title:'La convolution, case par case',
+ text:"Un filtre est une petite grille de poids. On le pose sur l'image, on multiplie chaque poids par le pixel en dessous, on additionne, et on obtient un nombre. On fait glisser le filtre d'une case et on recommence : le tableau obtenu est la carte de caractéristiques. Ici 1 = clair, 0 = sombre. Les poids ne sont pas fixés à la main : le réseau les apprend par rétropropagation.",
+ cam:{p:[8,9.5,10.5],t:[0,1.6,0]},
+ build(){const A=IMGS[cvImg].a,Wk=KER[cvF].w,n=A.length,K=Wk.length,o=n-K+1,sp=0.85,c0=(n-1)/2,oc=(o-1)/2;Object.assign(T,{A,Wk,n,K,o,sp,c0,oc});
+   for(let i=0;i<n;i++)for(let j=0;j<n;j++)col(G,(j-c0)*sp,(i-c0)*sp,0.78,0.12+0.35*A[i][j],0.78,C_INK.clone().lerp(new Col(0xF4F5F1),A[i][j]));
+   T.f=new THREE.Group();G.add(T.f);for(let u=0;u<K;u++)for(let v=0;v<K;v++){const w=Wk[u][v];col(T.f,(v-(K-1)/2)*sp,(u-(K-1)/2)*sp,0.7,0.14,0.7,w>0?C_TEAL:w<0?C_CORAL:C_GRAY,0.8)}
+   const fw=wireBox(T.f,K*sp,0.16,K*sp,0x0b5d50);fw.position.y=0.07;T.fy=0.75;
+   T.out=[];T.val=[];for(let i=0;i<o;i++)for(let j=0;j<o;j++){let s=0;for(let u=0;u<K;u++)for(let v=0;v<K;v++)s+=Wk[u][v]*A[i+u][j+v];T.val.push(s);T.out.push(col(G,(j-oc)*sp,(i-oc)*sp,0.78,0.04,0.78,C_LO,1,3.4))}
+   T.mx=Math.max(1,...T.val.map(Math.abs));T.py=segs(G,4,C_TEAL);T.last=-1;T.done=new Set();
+   const lab=[];if(K<=3)for(let u=0;u<K;u++)for(let v=0;v<K;v++)lab.push({cls:'n',text:fmtW(Wk[u][v]),pos:()=>T.f.position.clone().add(new V3((v-1)*sp,0.32,(u-1)*sp))});
+   T.out.forEach((m,k)=>lab.push({cls:'n',textFn:()=>T.done.has(k)?fmtV(T.val[k]):'',pos:()=>new V3(m.position.x,3.4+m.scale.y+0.15,m.position.z)}));
+   lab.push({cls:'big',text:`filtre ${KER[cvF].n}`,pos:()=>T.f.position.clone().add(new V3(K*sp/2,0.5,K*sp/2))},{text:`carte ${o} × ${o}`,pos:()=>new V3(-oc*sp-0.6,3.7,-oc*sp)});setLabels(lab)},
+ update(t){const{o,K,sp,c0}=T,k=Math.floor(t/0.8)%(o*o),i=Math.floor(k/o),j=k%o;T.f.position.lerp(new V3((j+(K-1)/2-c0)*sp,T.fy,(i+(K-1)/2-c0)*sp),0.22);
+   if(k!==T.last){if(k===0){T.done.clear();T.out.forEach(m=>sm(m,0.04,C_LO))}T.last=k;T.done.add(k);const v=T.val[k];sm(T.out[k],0.06+1.6*Math.abs(v)/T.mx,v>=0?C_LO.clone().lerp(C_HI,Math.min(1,Math.abs(v)/T.mx)):C_LO.clone().lerp(C_BLUE,Math.abs(v)/T.mx));
+     const row=T.A[i].slice(j,j+3),same=K===3&&T.A.slice(i,i+3).every(r=>r.slice(j,j+3).join()===row.join());
+     if(cvF===0&&same){const r=row[0]*1+row[1]*0+row[2]*(-1);fig(fmtV(v),`Case (${i}, ${j}) : chaque ligne vaut (${row.join(', ')}) ; ${row[0]} × 1 + ${row[1]} × 0 + ${row[2]} × (−1) = ${r}, et 3 lignes identiques donnent ${fmtV(v)}.`)}
+     else fig(fmtV(v),`Case (${i}, ${j}) : somme des ${K*K} produits poids × pixel sous le filtre.`)}
+   const p=T.f.position,q=T.out[k].position,h=K*sp/2;[[-h,-h],[h,-h],[-h,h],[h,h]].forEach((c,r)=>T.py.put(r,new V3(p.x+c[0],p.y+0.16,p.z+c[1]),new V3(q.x,3.4,q.z)));T.py.flush()},
+ ctl(){sCtl.innerHTML=seg('ci','Image',IMGS.map(x=>x.n),cvImg)+seg('cf','Filtre',KER.map(x=>x.n),cvF)+
+   `<p class="note">Une couche utilise plusieurs filtres (32, 64…) : la sortie a autant de canaux que de filtres. Sur une entrée à plusieurs canaux, le filtre a la profondeur de l'entrée (3 × 3 × 3 pour une image couleur). On applique ensuite une activation, le plus souvent ReLU. Les bibliothèques calculent en fait une corrélation croisée (filtre non retourné), mais on garde le nom de convolution.</p>`;
+   bindSeg('ci',i=>{cvImg=i;rebuild()});bindSeg('cf',i=>{cvF=i;rebuild()})}};
+
+const SC_PARAM={short:'Paramètres',tag:['co','Cours · §5'],title:'Compter les paramètres d\'une couche convolutive',
+ text:"Une couche convolutive a un poids par case de filtre et par canal d'entrée, plus un biais par filtre. Le nombre de paramètres ne dépend pas de la taille de l'image, seulement de k, du nombre de canaux d'entrée et du nombre de filtres.",
+ cam:{p:[8.5,8.5,10.5],t:[0,2.2,0]},
+ build(){const C=[3,32][prmL],Co=[32,64][prmL],sp=0.9,dy=Math.min(0.34,4.2/C),th=Math.min(0.16,dy*0.8);T.sp=sp;
+   for(let c=0;c<C;c++){const base=C===3?[new Col(0xD23A2A),new Col(0x2E9A45),new Col(0x2F5FC9)][c]:C_TEAL.clone().lerp(C_IND,c/C);for(let i=0;i<6;i++)for(let j=0;j<6;j++)col(G,(j-2.5)*sp,(i-2.5)*sp,0.8,th,0.8,C_BG.clone().lerp(base,0.3+0.6*rnd()),1,c*dy)}
+   const top=(C-1)*dy+th;T.top=top;T.f=new THREE.Group();G.add(T.f);col(T.f,0,0,2.7,top+0.3,2.7,C_TEAL,0.2,-0.15).castShadow=false;const wb=wireBox(T.f,2.7,top+0.3,2.7,0x0b5d50);wb.position.y=(top+0.3)/2-0.15;
+   T.oy=top+2.2;T.out=[];T.vals=[];for(let i=0;i<4;i++)for(let j=0;j<4;j++){T.out.push(col(G,(j-1.5)*sp,(i-1.5)*sp,0.8,0.05,0.8,C_LO,1,T.oy));T.vals.push(0.2+0.8*rnd())}
+   for(let q=1;q<5;q++)for(let i=0;i<4;i++)for(let j=0;j<4;j++)col(G,(j-1.5)*sp,(i-1.5)*sp,0.8,0.05,0.8,C_LO,0.45,T.oy+q*0.16);
+   T.py=segs(G,4,C_TEAL);T.last=-1;
+   setLabels([{cls:'big',text:`filtre 3 × 3 × ${C}`,pos:()=>T.f.position.clone().add(new V3(1.4,top+0.4,1.4))},{text:`${Co} filtres → ${Co} cartes (5 dessinées)`,pos:()=>new V3(-1.8,T.oy+1.2,-1.8)},{text:`${C} canaux d'entrée`,pos:()=>new V3(-3.4,top/2,2.4)}]);
+   fig(fr((9*C+1)*Co),`(3 × 3 × ${C} + 1) × ${Co} = ${fr((9*C+1)*Co)} paramètres, quelle que soit la taille de l'image.`)},
+ update(t){SC_MC.update.call(this,t)},
+ ctl(){sCtl.innerHTML=seg('pl','Couche',['32 filtres 3 × 3 sur une image couleur','64 filtres 3 × 3 sur 32 canaux'],prmL)+`<div class="formula">P = (k × k × C_entrée + 1) × C_sortie</div><p class="note">Le CNN complet de la section 7 a 79 fois moins de paramètres qu'une seule couche dense sur la même image 64 × 64 × 3.</p>`;bindSeg('pl',i=>{prmL=i;rebuild()})}};
+
+const SC_RF={short:'Champ récepteur',tag:['co','Cours · §8'],title:'Champ récepteur et hiérarchie des caractéristiques',
+ text:"Le champ récepteur d'un neurone est la zone de l'image d'entrée qui influence sa valeur. Il grandit à chaque couche : deux convolutions 3 × 3 empilées voient une zone 5 × 5, trois en voient 7 × 7, et le pooling l'agrandit encore. D'où une hiérarchie : les premières couches détectent des bords et des couleurs, les suivantes des textures et des formes, les dernières des parties d'objets (Zeiler et Fergus).",
+ cam:{p:[8.5,8.5,10.5],t:[0,2.8,0]},
+ build(){const sp=0.75,Ns=[7,5,3,1],ys=[0,2,4,6];T.lay=[];
+   Ns.forEach((n,L)=>{const c=(n-1)/2,arr=[];for(let i=0;i<n;i++)for(let j=0;j<n;j++)arr.push({m:col(G,(j-c)*sp,(i-c)*sp,0.68,0.12,0.68,C_TILE,1,ys[L]),i:i-c,j:j-c});T.lay.push(arr)});
+   T.py=segs(G,12,C_TEAL);
+   const NM=['entrée 7 × 7','couche 1 · bords, couleurs','couche 2 · textures, formes','couche 3 · parties d\'objets'];
+   setLabels(NM.map((s,L)=>({cls:L===rfN?'big':'',text:s,pos:()=>new V3(-3.3,ys[L]+0.3,0)})));this.apply()},
+ apply(){const ys=[0,2,4,6],sp=0.75;T.lay.forEach((arr,L)=>{const r=rfN-L;arr.forEach(c=>{const inside=L<=rfN&&Math.abs(c.i)<=r&&Math.abs(c.j)<=r;sm(c.m,inside?0.22:0.12,L===rfN&&inside?C_HI:inside?C_BG.clone().lerp(C_TEAL,0.55+0.15*L):C_TILE);c.m.material.userData.op=L>rfN?0.35:1})});
+   T.py.clear();for(let L=1;L<=rfN;L++){const a=(rfN-L+0.5)*sp,b=(rfN-L+1.5)*sp;[[-1,-1],[1,-1],[-1,1],[1,1]].forEach((s,q)=>T.py.put((L-1)*4+q,new V3(s[0]*a,ys[L],s[1]*a),new V3(s[0]*b,ys[L-1]+0.22,s[1]*b)))}T.py.flush();
+   const e=2*rfN+1;fig(`champ ${e} × ${e}`,rfN===2?'Deux 3 × 3 empilées : 2 × 9 = 18 poids par paire de canaux, contre 25 pour une seule 5 × 5. C\'est l\'idée de VGG.':rfN===3?'Trois 3 × 3 : 27 poids contre 49 pour une 7 × 7, avec deux non-linéarités de plus.':'Une seule couche 3 × 3 : le neurone voit 3 × 3 pixels.')},
+ ctl(){sCtl.innerHTML=seg('rn','Neurone observé',['couche 1','couche 2','couche 3'],rfN-1)+`<div class="formula">champ après L convolutions 3 × 3 (pas 1) = (2L + 1) × (2L + 1)</div>`;bindSeg('rn',i=>{rfN=i+1;setLabels([]);rebuild()})}};
+
+const SIX=['..###..','.#.....','#......','#.###..','##...#.','#....#.','.####..'];
+const SC_TRAIN={short:'Entraîner',tag:['co','Cours · §9'],title:'Entraîner et régulariser',
+ text:"Un CNN s'entraîne comme un MLP : softmax en sortie, perte d'entropie croisée, rétropropagation, optimiseur (SGD avec momentum, Adam…), mini-batchs, validation et arrêt anticipé. Comme il a souvent beaucoup de paramètres face au nombre d'images, la régularisation compte : augmentation de données (à l'entraînement seulement), Dropout surtout dans la partie dense, Batch Normalization entre convolution et activation, global average pooling à la place d'un grand aplatissement.",
+ cam:{p:[9.5,9,12.5],t:[0,1.2,0]},
+ build(){[this.gd,this.es,this.dr,this.au][trM].call(this)},
+ gd(){const f=(x,z)=>0.05*(x*x+1.6*z*z)+0.2*Math.sin(1.4*x)*Math.sin(1.1*z)+0.4;T.f=f;
+   const g=new THREE.PlaneGeometry(9,9,48,48);g.rotateX(-Math.PI/2);const P=g.attributes.position,ca=new Float32Array(P.count*3);
+   for(let v=0;v<P.count;v++){const y=f(P.getX(v),P.getZ(v));P.setY(v,y);const c=C_BG.clone().lerp(C_IND,Math.min(1,y/3.2));ca.set([c.r,c.g,c.b],v*3)}
+   g.setAttribute('color',new THREE.BufferAttribute(ca,3));g.computeVertexNormals();G.add(new THREE.Mesh(g,mat(0xffffff,0.92,{vertexColors:true,side:THREE.DoubleSide})));
+   T.b=ball(G,C_HI,0.18);T.tr=[];T.trail=segs(G,60,C_HI);T.w=new V3(3.6,0,-3.3);T.k=-1;T.n=0;
+   setLabels([{cls:'big',text:'perte L(w)',pos:()=>new V3(-4.2,3,-4.2)},{cls:'big',textFn:()=>`pas ${T.n}`,pos:()=>T.b.position.clone().add(new V3(0,0.45,0))}])},
+ es(){const ax=polyline(G,[new V3(-5,3.6,0),new V3(-5,0,0),new V3(5,0,0)],C_INK);const E=40,tr=[],va=[];for(let e=0;e<=E;e++){const x=-5+10*e/E;tr.push(new V3(x,0.3+3*Math.exp(-e/7),0));va.push(new V3(x,0.9+2.6*Math.exp(-e/7)+0.0016*e*e,0))}
+   T.trL=polyline(G,tr,C_TEAL);T.vaL=polyline(G,va,C_CORAL);let best=0;va.forEach((p,e)=>{if(p.y<va[best].y)best=e});T.best=best;T.E=E;T.mk=rod(G,C_INK,0.7);T.mk.setAB(new V3(va[best].x,0,0),new V3(va[best].x,3.4,0),0.025);
+   T.trL.geometry.setDrawRange(0,1);T.vaL.geometry.setDrawRange(0,1);
+   setLabels([{cls:'big',text:'perte d\'entraînement',pos:()=>new V3(3.6,0.75,0)},{cls:'big',text:'perte de validation',pos:()=>new V3(3.6,va[E].y+0.25,0)},{text:'époques →',pos:()=>new V3(4.6,-0.3,0)},
+     {cls:'big',text:`arrêt anticipé : époque ${best}`,show:()=>T.shown>best,pos:()=>new V3(va[best].x,3.7,0)}]);
+   fig(`époque ${best}`,"La validation remonte alors que l'entraînement baisse encore : c'est le surapprentissage. On garde les poids de la meilleure époque de validation.")},
+ dr(){const L=[8,8,3],ys=[0.4,2.8,5.2];T.nd=L.map((n,l)=>[...Array(n)].map((_,q)=>{const b=ball(G,l===2?C_CORAL:C_TEAL,0.22);b.position.set((q-(n-1)/2)*0.9,ys[l],0);return b}));
+   T.ln=segs(G,8*8+8*3,0xffffff,0.55,true);T.k=-1;T.off=new Set();
+   setLabels([{text:'entrées',pos:()=>new V3(-4.4,0.4,0)},{cls:'big',text:'couche dense avec Dropout (p = 0,5)',pos:()=>new V3(0,3.4,0)},{text:'sorties',pos:()=>new V3(-2,5.6,0)}]);
+   fig('p = 0,5','À chaque mini-batch, la moitié des neurones de la couche est éteinte au hasard. Le réseau ne peut pas compter sur un neurone en particulier. À la prédiction, tous les neurones sont actifs.')},
+ au(){T.g=new THREE.Group();G.add(T.g);SIX.forEach((r,i)=>[...r].forEach((ch,j)=>col(T.g,(j-3)*0.62,(i-3)*0.62,0.56,ch==='#'?0.7:0.08,0.56,ch==='#'?C_INK:C_BG)));T.k=-1;
+   setLabels([{cls:'big',textFn:()=>T.ph?'retourné de 180° : on lit un 9':'chiffre manuscrit : 6',pos:()=>new V3(0,1.4,-2.6)}]);
+   fig('6 → 9',"Une augmentation doit rester plausible : une symétrie convient à une photo de chat, pas forcément à un chiffre manuscrit. Retourné, un 6 devient un 9 et garderait la mauvaise étiquette.")},
+ update(t,dt){if(trM===0){const k=Math.floor(t/0.22);if(k!==T.k){T.k=k;if(T.n>=55){T.w.set(3.6,0,-3.3);T.n=0;T.trail.clear()}const e=1e-3,f=T.f,x=T.w.x,z=T.w.z,gx=(f(x+e,z)-f(x-e,z))/(2*e),gz=(f(x,z+e)-f(x,z-e))/(2*e);
+       const a=new V3(x,f(x,z)+0.1,z);T.w.x-=1.4*gx;T.w.z-=1.4*gz;T.n++;const b=new V3(T.w.x,f(T.w.x,T.w.z)+0.1,T.w.z);T.trail.put(T.n-1,a,b);T.trail.flush();fig(`L = ${f2(f(T.w.x,T.w.z))}`,`Pas ${T.n} de descente de gradient : w ← w − η ∇L. Adam et SGD avec momentum sont des variantes de cette règle.`)}
+     T.b.position.lerp(new V3(T.w.x,T.f(T.w.x,T.w.z)+0.2,T.w.z),0.3)}
+   if(trM===1){const n=Math.min(T.E+1,1+Math.floor((t%9)/6*(T.E+1)));T.shown=n-1;T.trL.geometry.setDrawRange(0,n);T.vaL.geometry.setDrawRange(0,n);T.mk.userData.hide=n-1<T.best}
+   if(trM===2){const k=Math.floor(t/0.9);if(k!==T.k){T.k=k;T.off=new Set([...Array(8).keys()].filter(()=>rnd()<0.5));T.nd[1].forEach((b,q)=>sm(b,null,T.off.has(q)?C_TILE:C_TEAL))}
+     let s=0;const on=new Col(0x7f8a99),off=new Col(0xE8EAE5);for(let a=0;a<8;a++)for(let b=0;b<8;b++)T.ln.put(s++,T.nd[0][a].position,T.nd[1][b].position,T.off.has(b)?off:on);
+     for(let a=0;a<8;a++)for(let b=0;b<3;b++)T.ln.put(s++,T.nd[1][a].position,T.nd[2][b].position,T.off.has(a)?off:on);T.ln.flush()}
+   if(trM===3){T.ph=(t%6)>3;T.g.rotation.y+=((T.ph?Math.PI:0)-T.g.rotation.y)*0.07}},
+ ctl(){sCtl.innerHTML=seg('tr','Voir',['Descente de gradient','Arrêt anticipé','Dropout','Augmentation : 6 → 9'],trM)+`<div class="formula">p = softmax(z) · L = −Σₖ yₖ log pₖ</div>`;bindSeg('tr',i=>{trM=i;rebuild()})}};
+
+const HIST=[
+  {n:'LeNet-5',y:1998,d:'Premier CNN appliqué à grande échelle (lecture de chèques) : convolutions, sous-échantillonnage, couches denses.',L:[1.6,1.3,1,0.8,0.6],res:false},
+  {n:'AlexNet',y:2012,d:'Victoire nette sur ImageNet : ReLU, Dropout, augmentation de données, entraînement sur GPU.',L:[2.4,2.1,1.8,1.6,1.4,1.1,0.9,0.7],res:false},
+  {n:'VGG',y:2015,d:'Réseau profond fait uniquement de petits filtres 3 × 3 empilés.',L:[...Array(16)].map((_,q)=>2.2-q*0.1),res:false},
+  {n:'ResNet',y:2016,d:'Connexions résiduelles (raccourcis) qui permettent d\'entraîner plus de 100 couches.',L:[...Array(22)].map((_,q)=>2.1-q*0.06),res:true}];
+const SC_HIST={short:'Repères',tag:['co','Cours · §10'],title:'Les architectures repères',
+ text:"Quatre réseaux ont marqué le domaine. Chaque tour représente un réseau, une plaque par couche (schéma, pas à l'échelle). La même idée existe en une dimension (Conv1D) pour les signaux et les séquences, et les CNN sont très utilisés en télédétection pour classer des imagettes satellites ou l'occupation du sol.",
+ cam:{p:[0,7,15],t:[0,2.4,0]},
+ build(){const xs=[-5.4,-1.8,1.8,5.4];T.tw=HIST.map((h,q)=>{const arr=[];h.L.forEach((w,l)=>arr.push(col(G,xs[q],0,w,0.14,w,q===3?C_TEAL:q===2?C_IND:q===1?C_HI:C_CORAL,1,l*0.24)));
+     if(h.res)for(let a=0;a<h.L.length-2;a+=2)polyline(G,quad(new V3(xs[q]+h.L[a]/2,a*0.24+0.07,0),new V3(xs[q]+1.6,(a+1)*0.24+0.07,0),new V3(xs[q]+h.L[a+2]/2,(a+2)*0.24+0.07,0),12),C_INK);return arr});
+   polyline(G,[new V3(-7,0.01,2),new V3(7,0.01,2)],C_INK);
+   setLabels(HIST.flatMap((h,q)=>[{cls:'big',text:h.n,pos:()=>new V3(xs[q],h.L.length*0.24+0.35,0)},{text:String(h.y),pos:()=>new V3(xs[q],0.05,2.4)}]));T.k=-1;this.apply(0)},
+ apply(q){T.sel=q;T.tw.forEach((arr,i)=>arr.forEach(m=>m.material.userData.op=i===q?1:0.3));const h=HIST[q];fig(`${h.n} · ${h.y}`,h.d)},
+ update(t){if(hiM>=0){if(T.sel!==hiM)this.apply(hiM);return}const k=Math.floor(t/3.2)%4;if(k!==T.k){T.k=k;this.apply(k)}},
+ ctl(){sCtl.innerHTML=seg('hi','Réseau',['Défilement auto','LeNet-5','AlexNet','VGG','ResNet'],hiM+1);bindSeg('hi',i=>{hiM=i-1;T.k=-1})}};
+
+const MEMO=[
+  {n:'Convolution',r:'Détecter un motif local partout dans l\'image',p:'(k × k × C_entrée + 1) × C_sortie',e:'(n + 2p − k) / s + 1 ; canaux = nombre de filtres'},
+  {n:'ReLU',r:'Non-linéarité',p:'0',e:'Aucun'},
+  {n:'Max / average pooling',r:'Résumer et réduire',p:'0',e:'Divise la taille (par 2 avec 2 × 2)'},
+  {n:'Global average pooling',r:'Un nombre par canal',p:'0',e:'Carte → vecteur'},
+  {n:'Dense + softmax',r:'Classer',p:'(entrées + 1) × classes',e:'Vecteur de probabilités'}];
+const SC_MEMO={short:'Mémo',tag:['co','Cours · §12–13'],title:'Tableau mémo',
+ text:"Les cinq briques d'un CNN, dans l'ordre où les données les traversent. Choisis une brique : sa ligne du tableau mémo s'affiche ci-dessous. Seules la convolution et la couche dense ont des paramètres à apprendre.",
+ cam:{p:[0,6,13],t:[0,1.2,0]},
+ build(){const xs=[-5,-2.5,0,2.5,5];T.bl=[];
+   T.bl.push([col(G,xs[0],0,1.2,2.2,2.2,C_TEAL),col(G,xs[0],0,0.9,0.15,0.9,C_TEAL2,1,2.2)]);
+   const rl=polyline(G,[new V3(xs[1]-1,0.6,0),new V3(xs[1],0.6,0),new V3(xs[1]+1,2.2,0)],C_INK);T.bl.push([col(G,xs[1],0,2,0.05,1,C_GRAY,1),{material:rl.material}]);
+   T.bl.push([col(G,xs[2],0,1.2,1.1,1.1,C_GRAY)]);T.bl.push([col(G,xs[3],0,0.35,2.2,0.35,C_HI)]);T.bl.push([col(G,xs[4],0,0.35,0.9,0.35,C_CORAL)]);
+   const ar=segs(G,4,C_INK);for(let q=0;q<4;q++)ar.put(q,new V3(xs[q]+0.8,1,0),new V3(xs[q+1]-0.8,1,0));ar.flush();
+   setLabels(MEMO.map((m,q)=>({cls:'big',text:m.n,pos:()=>new V3(xs[q],2.75,0)})));this.apply()},
+ apply(){T.bl.forEach((arr,q)=>arr.forEach(o=>o.material.userData.op=q===memoM?1:0.3));const m=MEMO[memoM];fig(m.n,m.r);
+   const el=$('memo');if(el)el.innerHTML=`<tr><td>Rôle</td><td>${m.r}</td></tr><tr><td>Paramètres appris</td><td>${m.p}</td></tr><tr><td>Effet sur la taille</td><td>${m.e}</td></tr>`},
+ ctl(){sCtl.innerHTML=seg('mm','Brique',MEMO.map(m=>m.n),memoM)+`<table class="mtab memo" id="memo"></table>
+   <details class="src"><summary>Sources du cours</summary><ol>
+   <li>LeCun et al. (1998), Gradient-based learning applied to document recognition.</li><li>Goodfellow, Bengio, Courville (2016), Deep Learning, chap. 9.</li><li>Dumoulin et Visin (2016), A guide to convolution arithmetic.</li><li>Stanford CS231n, notes « Convolutional Networks ».</li><li>Zeiler et Fergus (2014), Visualizing and understanding convolutional networks.</li><li>Krizhevsky, Sutskever, Hinton (2012), ImageNet classification with deep CNN.</li><li>Simonyan et Zisserman (2015), Very deep convolutional networks (VGG).</li><li>He et al. (2016), Deep residual learning (ResNet).</li><li>Lin, Chen, Yan (2014), Network in network.</li><li>Ioffe et Szegedy (2015), Batch normalization.</li><li>Srivastava et al. (2014), Dropout.</li><li>Shorten et Khoshgoftaar (2019), A survey on image data augmentation.</li><li>Documentation Keras 3 : Conv2D, MaxPooling2D.</li><li>Kiranyaz et al. (2021), 1D convolutional neural networks and applications.</li><li>Zhu et al. (2017), Deep learning in remote sensing.</li></ol></details>`;
+   bindSeg('mm',i=>{memoM=i;this.apply()});this.apply()}};
+
+/* réorganisation : les notions du cours passent dans la partie 1 */
+const [SC_PAD,SC_POOL,SC_ARCH]=S2.splice(2,3);
+SC_PAD.tag=['co','Cours · §4'];SC_POOL.tag=['co','Cours · §6'];SC_ARCH.tag=['co','Cours · §7 et §11'];
+SC_ARCH.title="L'architecture type, en Keras";
+SC_ARCH.text+=" Le code Keras du cours (section 11) se surligne au passage de chaque bloc.";
+const KCODE=['import keras','from keras import layers','','modele = keras.Sequential([','    keras.Input(shape=(64, 64, 3)),','    layers.Conv2D(32, 3, padding="same", activation="relu"),','    layers.MaxPooling2D(2),','    layers.Conv2D(64, 3, padding="same", activation="relu"),','    layers.MaxPooling2D(2),','    layers.GlobalAveragePooling2D(),','    layers.Dense(8, activation="softmax"),','])','modele.compile(optimizer="adam",','               loss="sparse_categorical_crossentropy",','               metrics=["accuracy"])','modele.summary()   # 19 912 paramètres'];
+const esc=x=>x.replace(/&/g,'&amp;').replace(/</g,'&lt;');
+SC_ARCH.ctl=function(){sCtl.innerHTML=`<pre class="code" id="kc">${KCODE.map((l,i)=>`<span data-k="${i}">${esc(l)||' '}</span>`).join('\n')}</pre><p class="note">Paramètres : (3 × 3 × 3 + 1) × 32 = 896 ; (3 × 3 × 32 + 1) × 64 = 18 496 ; (64 + 1) × 8 = 520.</p>`;T.kl=-1};
+const archUpd=SC_ARCH.update;SC_ARCH.update=function(t){archUpd.call(this,t);const x=T.pulse.position.x;let b=0;T.xs.forEach((cx,q)=>{if(Math.abs(cx-x)<Math.abs(T.xs[b]-x))b=q});
+  if(b!==T.kl){T.kl=b;document.querySelectorAll('#kc span').forEach(sp=>sp.classList.toggle('on',+sp.dataset.k===b+4))}};
+S1.push(SC_RGB,SC_CONV,SC_PAD,SC_PARAM,SC_POOL,SC_ARCH,SC_RF,SC_TRAIN,SC_HIST,SC_MEMO);
+
+/* ---------- navigation ---------- */
+let cur=0,camMode='scene',paused=false,presenting=false,presT=0;
+const DUR=[9,11,11,11,11,11,13,13,10];let chap=1;
+const tl=$('timeline');
+function buildTimeline(){tl.innerHTML='';tl.style.setProperty('--cols',scenes.length>9?Math.ceil(scenes.length/2):scenes.length);
+  scenes.forEach((s,q)=>{const b=document.createElement('button');b.className=s.tag[0];b.textContent=`${String(q+1).padStart(2,'0')} ${s.short}`;b.title=s.title;b.onclick=()=>go(q);tl.appendChild(b)})}
+function setChapter(c,idx=0){chap=c;scenes=c===1?S1:S2;presenting=false;$('present').classList.remove('on');$('present').textContent='Présenter : défilement automatique';
+  document.querySelectorAll('[data-chap]').forEach(b=>{const on=+b.dataset.chap===c;b.classList.toggle('on',on);b.setAttribute('aria-selected',on)});
+  $('eyebrow').textContent='Deep learning · Réseaux convolutifs · Partie '+c;
+  $('h1').textContent=c===1?'Comprendre les réseaux convolutifs, en 3D':'Les notions à connaître pour le Projet 2, en 3D';
+  $('legend').style.display=c===1?'':'none';$('sTot').textContent='/ '+String(scenes.length).padStart(2,'0');buildTimeline();go(idx);
+  try{if(location.hash!=='#partie-'+c)location.hash='partie-'+c}catch(e){}}
+document.querySelectorAll('[data-chap]').forEach(b=>b.onclick=()=>setChapter(+b.dataset.chap));
+addEventListener('hashchange',()=>{const c=location.hash==='#partie-2'?2:1;if(c!==chap)setChapter(c)});
+function go(q){cur=(q+scenes.length)%scenes.length;st=0;presT=0;const s=scenes[cur];
+  $('sNum').textContent=String(cur+1).padStart(2,'0');const tg=$('sTag');tg.className='tag '+s.tag[0];tg.textContent=s.tag[1];
+  $('sTitle').textContent=s.title;$('sText').textContent=s.text;
+  [...tl.children].forEach((b,i)=>b.classList.toggle('on',i===cur));
+  if(s.build){vis({});newGroup();T={};s.build();if(s.ctl)s.ctl();else sCtl.innerHTML=''}else{clearGroup();s.enter()}
+  flyCam()}
+const DIRS={'34':[1,0.85,1.1],face:[0,0.28,1],top:[0,1,0.03],side:[1,0.28,0.02],low:[1,0.06,0.5]};
+function camFor(){const s=scenes[cur];const t=new V3(...s.cam.t),p=new V3(...s.cam.p);if(camMode==='scene')return[p,t];
+  const r=p.distanceTo(t)*(camMode==='top'?1.15:1.05);return[t.clone().add(new V3(...DIRS[camMode]).normalize().multiplyScalar(r)),t]}
+let tw=null;
+function flyCam(){const[p,t]=camFor();tw={p0:C.position.clone(),t0:O.target.clone(),p1:p,t1:t,s:performance.now(),d:reduce?1:1400}}
+O.addEventListener('start',()=>{tw=null});
+document.querySelectorAll('[data-cam]').forEach(b=>b.onclick=()=>setCam(b.dataset.cam));
+const CAMS=['scene','34','face','top','side','low'];
+function setCam(m){camMode=m;document.querySelectorAll('[data-cam]').forEach(x=>x.classList.toggle('on',x.dataset.cam===m));flyCam()}
+function setRot(v){O.autoRotate=v;$('rot').classList.toggle('on',v);$('rot').setAttribute('aria-pressed',v)}
+$('rot').onclick=()=>setRot(!O.autoRotate);
+$('prev').onclick=()=>go(cur-1);$('next').onclick=()=>go(cur+1);
+function setPause(v){paused=v;$('playBtn').textContent=v?'Lecture':'Pause'}
+$('playBtn').onclick=()=>setPause(!paused);
+$('present').onclick=()=>{presenting=!presenting;presT=0;$('present').classList.toggle('on',presenting);$('present').textContent=presenting?'Arrêter la présentation':'Présenter : défilement automatique';if(presenting){setPause(false);if(cur===scenes.length-1)go(0)}};
+addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;
+  if(e.key==='ArrowRight')go(cur+1);else if(e.key==='ArrowLeft')go(cur-1);
+  else if(e.key===' '){e.preventDefault();setPause(!paused)}
+  else if(e.key==='c'||e.key==='C')setCam(CAMS[(CAMS.indexOf(camMode)+1)%CAMS.length]);
+  else if(e.key==='r'||e.key==='R')setRot(!O.autoRotate)});
+
+/* ---------- boucle ---------- */
+function resize(){const w=host.clientWidth,h=host.clientHeight;if(!w||!h)return;R.setSize(w,h,false);R.domElement.style.width=w+'px';R.domElement.style.height=h+'px';C.aspect=w/h;C.updateProjectionMatrix()}
+new ResizeObserver(resize).observe(host);resize();
+const ease=x=>x<.5?4*x*x*x:1-Math.pow(-2*x+2,3)/2;
+let prev=performance.now();
+function loop(now){requestAnimationFrame(loop);const dt=Math.min(0.05,(now-prev)/1000);prev=now;
+  if(!paused){st+=dt;const s=scenes[cur];if(s.update)s.update(st,dt);
+    if(presenting){presT+=dt;if(presT>(chap===1&&cur<DUR.length?DUR[cur]:12)){if(cur<scenes.length-1)go(cur+1);else{presenting=false;$('present').classList.remove('on');$('present').textContent='Présenter : défilement automatique'}}}}
+  const k=reduce?1:1-Math.exp(-dt*7);
+  tiles.forEach(t=>{t.position.lerp(t.userData.p,k);t.scale.lerp(t.userData.s,k);t.material.color.lerp(t.userData.c,k)});
+  outT.forEach(t=>{t.scale.y+=(t.userData.h-t.scale.y)*k;t.material.color.lerp(t.userData.c,k)});
+  filt.position.lerp(fTgt,reduce?1:1-Math.exp(-dt*10));ln.position.lerp(lnTgt,reduce?1:1-Math.exp(-dt*10));
+  [bigBar,...bars].forEach(b=>{b.scale.y+=(b.userData.h-b.scale.y)*k*0.8});
+  Object.values(faders).forEach(f=>{f.cur+=(f.tgt-f.cur)*(reduce?1:1-Math.exp(-dt*6));f.mats.forEach(m=>{m.opacity=f.cur;m.depthWrite=f.cur>0.6});f.objs.forEach(o=>o.visible=f.cur>0.01)});
+  if(dense.visible)updDense();if(hl.visible)updHL(motifIdx());if(pyr.visible)updPyr();
+  if(G){gFade+=(1-gFade)*(reduce?1:1-Math.exp(-dt*5));
+    gMats.forEach(m=>{const want=m.userData.op<1||gFade<0.995;if(m.transparent!==want){m.transparent=want;m.needsUpdate=true}m.opacity=m.userData.op*gFade;m.depthWrite=m.userData.op>0.6});
+    gObjs.forEach(o=>{o.visible=!o.userData.hide&&o.material.userData.op>0.01});
+    SM.forEach(e=>{if(e.h!=null)e.o.scale.y+=(e.h-e.o.scale.y)*k;if(e.c)e.o.material.color.lerp(e.c,k);if(e.p)e.o.position.lerp(e.p,k)})}
+  if(lLines.visible&&scenes[cur]===S1[5]){const s=last5<0?0:last5;updLocal(Math.floor(s/M),s%M)}
+  if(arc.visible)updArc(tileTop(14),tileTop(22));
+  if(tw){const q=Math.min(1,(now-tw.s)/tw.d),e=ease(q);C.position.lerpVectors(tw.p0,tw.p1,e);O.target.lerpVectors(tw.t0,tw.t1,e);if(q>=1)tw=null}
+  O.update();R.render(S,C);updLabels()}
+setChapter(location.hash==='#partie-2'?2:1);requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

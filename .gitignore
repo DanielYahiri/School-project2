@@ -1,3 +1,41 @@
+# Environnement
 .venv/
+venv/
 __pycache__/
+*.pyc
 .ipynb_checkpoints/
+.vscode/
+.idea/
+
+# Système
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# Données : seul data/feve.zip est versionné (décompressé automatiquement par src/data.py)
+data/feve/
+data/features/*
+!data/features/.gitkeep
+
+# Modèles entraînés (lourds) : à partager via Drive si besoin
+models/*
+!models/.gitkeep
+*.h5
+*.keras
+*.pt
+*.pth
+*.ckpt
+*.joblib
+*.pkl
+*.npy
+*.npz
+
+# Logs d'entraînement
+runs/
+lightning_logs/
+mlruns/
+wandb/
+
+# Archives (sauf le dataset)
+*.zip
+!data/feve.zip

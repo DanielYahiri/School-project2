@@ -9,7 +9,8 @@ from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 from sklearn.model_selection import StratifiedGroupKFold
 
-from .config import CLASSES, DATA, DATA_DIR, IMG_SIZE, MSE_GROUP, ROOT, SEED, SPLIT_CSV, TEST_SIZE, ZIP_PATH
+from .config import (CLASSES, DATA, DATA_DIR, EXCLUSIONS_CSV, IMG_SIZE, MSE_GROUP, ROOT, SEED,
+                     SPLIT_CSV, TEST_SIZE, ZIP_PATH)
 
 
 def ensure_dataset():
@@ -65,9 +66,23 @@ def build_index():
     return df
 
 
+def load_exclusions():
+    """Chemins des images défectueuses listées dans data/exclusions.csv (colonnes : path, raison)."""
+    return set(pd.read_csv(EXCLUSIONS_CSV).path) if EXCLUSIONS_CSV.exists() else set()
+
+
+def save_exclusions(paths_raisons):
+    """{path: raison} -> data/exclusions.csv"""
+    pd.DataFrame(list(paths_raisons.items()), columns=["path", "raison"]).to_csv(EXCLUSIONS_CSV, index=False)
+
+
 def make_split(df, test_size=TEST_SIZE, seed=SEED):
-    """Split 80/20 stratifié ; toutes les images d'une même fève restent dans la même partition."""
-    df = df[df.ok].reset_index(drop=True).copy()
+    """Split 80/20 stratifié.
+    - images illisibles et images exclues retirées, avec toutes les photos de la même fève ;
+    - toutes les images d'une même fève restent dans la même partition."""
+    df = df[df.ok].copy()
+    bad = set(df.loc[df.path.isin(load_exclusions()), "groupe"])
+    df = df[~df.groupe.isin(bad)].reset_index(drop=True)
     sgkf = StratifiedGroupKFold(n_splits=round(1 / test_size), shuffle=True, random_state=seed)
     _, te = next(sgkf.split(df, df.label, groups=df.groupe))
     df["split"] = "train"
@@ -77,10 +92,15 @@ def make_split(df, test_size=TEST_SIZE, seed=SEED):
     return df
 
 
-def get_split():
-    """Split figé, partagé par toutes les expériences (ML, DL, ablation)."""
+def get_split(refresh=False):
+    """Split figé, partagé par toutes les expériences (ML, DL, ablation).
+    Recalculé si refresh=True, s'il n'existe pas, ou s'il contient une image exclue."""
     ensure_dataset()
-    return pd.read_csv(SPLIT_CSV) if SPLIT_CSV.exists() else make_split(build_index())
+    if SPLIT_CSV.exists() and not refresh:
+        df = pd.read_csv(SPLIT_CSV)
+        if not df.path.isin(load_exclusions()).any():
+            return df
+    return make_split(build_index())
 
 
 def load_images(df, size=IMG_SIZE):

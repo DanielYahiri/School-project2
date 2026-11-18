@@ -6,6 +6,7 @@ DATA = ROOT / "data"
 ZIP_PATH = DATA / "feve.zip"
 DATA_DIR = DATA / "feve"
 SPLIT_CSV = DATA / "splits" / "split.csv"
+EXCLUSIONS_CSV = DATA / "exclusions.csv"
 FEAT_DIR = DATA / "features"
 
 MODELS = ROOT / "models"

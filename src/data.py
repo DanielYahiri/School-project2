@@ -9,7 +9,7 @@ from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 from sklearn.model_selection import StratifiedGroupKFold
 
-from .config import (CLASSES, DATA, DATA_DIR, EXCLUSIONS_CSV, IMG_SIZE, MSE_GROUP, ROOT, SEED,
+from .config import (CLASSES, DATA, DATA_DIR, EXCLUSIONS_CSV, GROUPS_CSV, IMG_SIZE, MSE_GROUP, ROOT, SEED,
                      SPLIT_CSV, TEST_SIZE, ZIP_PATH)
 
 
@@ -47,7 +47,8 @@ def bean_groups(X=None, M=None, mse_max=MSE_GROUP):
 
 
 def build_index():
-    """DataFrame : path, label, class, md5, ok (image lisible), groupe (fève)."""
+    """DataFrame : path, label, class, md5, ok (image lisible), groupe (fève).
+    groupe : lu dans data/groups.csv (méthode robuste, src/duplicates.py) s'il existe, sinon MSE pixel."""
     ensure_dataset()
     rows = []
     for i, c in enumerate(CLASSES):
@@ -60,8 +61,11 @@ def build_index():
                 "ok": _is_ok(p),
             })
     df = pd.DataFrame(rows)
-    X, _ = load_images(df[df.ok])
-    df.loc[df.ok, "groupe"] = bean_groups(X)
+    if GROUPS_CSV.exists():
+        df = df.merge(pd.read_csv(GROUPS_CSV), on="path", how="left")
+    else:
+        X, _ = load_images(df[df.ok])
+        df.loc[df.ok, "groupe"] = bean_groups(X)
     df["groupe"] = df["groupe"].astype("Int64")
     return df
 

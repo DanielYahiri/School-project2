@@ -70,6 +70,9 @@ def build_index():
     return df
 
 
+EXCLUSION_IMAGE_SEULE = {"cliché flou redondant"}
+
+
 def load_exclusions():
     """Chemins des images défectueuses listées dans data/exclusions.csv (colonnes : path, raison)."""
     return set(pd.read_csv(EXCLUSIONS_CSV).path) if EXCLUSIONS_CSV.exists() else set()
@@ -82,11 +85,14 @@ def save_exclusions(paths_raisons):
 
 def make_split(df, test_size=TEST_SIZE, seed=SEED):
     """Split 80/20 stratifié.
-    - images illisibles et images exclues retirées, avec toutes les photos de la même fève ;
+    - images illisibles et images exclues retirées, avec toutes les photos de la même fève
+      (sauf raisons de EXCLUSION_IMAGE_SEULE : seule l'image est retirée) ;
     - toutes les images d'une même fève restent dans la même partition."""
     df = df[df.ok].copy()
-    bad = set(df.loc[df.path.isin(load_exclusions()), "groupe"])
-    df = df[~df.groupe.isin(bad)].reset_index(drop=True)
+    ex = pd.read_csv(EXCLUSIONS_CSV) if EXCLUSIONS_CSV.exists() else pd.DataFrame(columns=["path", "raison"])
+    seule = set(ex.path[ex.raison.isin(EXCLUSION_IMAGE_SEULE)])
+    bad = set(df.loc[df.path.isin(set(ex.path) - seule), "groupe"])
+    df = df[~df.groupe.isin(bad) & ~df.path.isin(seule)].reset_index(drop=True)
     sgkf = StratifiedGroupKFold(n_splits=round(1 / test_size), shuffle=True, random_state=seed)
     _, te = next(sgkf.split(df, df.label, groups=df.groupe))
     df["split"] = "train"

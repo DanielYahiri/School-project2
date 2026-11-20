@@ -6,17 +6,20 @@
 4. vérification : NCC max sur décalage ±4 px
    - image normalisée : + rotation résiduelle ±10° et retournement 180°
    - image brute filtrée passe-haut (détails de surface, sans la silhouette)
-5. groupes : paires validées (score ≥ seuil, voisins mutuels) -> composantes connexes
+5. groupes : blocs de paires ≥ seuil, puis à l'intérieur de chaque bloc regroupement hiérarchique
+   complet (toutes les images d'un groupe se ressemblent deux à deux) + contraintes d'annotation
 """
 import cv2
 import numpy as np
 import pandas as pd
 from scipy import ndimage
 from scipy.sparse import coo_matrix
+from scipy.cluster.hierarchy import fcluster, linkage
 from scipy.sparse.csgraph import connected_components
+from scipy.spatial.distance import squareform
 from sklearn.neighbors import NearestNeighbors
 
-from .config import GROUPS_CSV
+from .config import ANNOT_CSV, GROUPS_CSV
 
 S = 64
 R = 22.0
@@ -167,3 +170,52 @@ def redundant_blurry(df, g, nettete, ecart=0.3):
 
 def save_groups(df, g):
     pd.DataFrame({'path': df.path.values, 'groupe': g}).to_csv(GROUPS_CSV, index=False)
+
+
+def save_annotations(P, meme_feve, differentes):
+    a = pd.concat([P.loc[list(meme_feve), ['i', 'j']].assign(meme_feve=1),
+                   P.loc[list(differentes), ['i', 'j']].assign(meme_feve=0)])
+    a.rename_axis('paire').to_csv(ANNOT_CSV)
+    return a
+
+
+def load_annotations():
+    return pd.read_csv(ANNOT_CSV, index_col='paire') if ANNOT_CSV.exists() else None
+
+
+def build_groups_complete(P, n, seuil, annotations=None, canon=None, gray=None):
+    """Groupes où toutes les images se ressemblent deux à deux (score ≥ seuil), sans effet de chaîne.
+    Une paire absente des candidats est considérée comme différente, sauf si canon et gray sont fournis :
+    son score est alors calculé (plus lent).
+    annotations : DataFrame (i, j, meme_feve) — 1 force le regroupement, 0 l'interdit."""
+    E = P[P.score >= seuil]
+    comp = connected_components(coo_matrix((np.ones(len(E)), (E.i, E.j)), shape=(n, n)), directed=False)[1]
+    known = {(int(i), int(j)): float(s) for i, j, s in zip(P.i, P.j, P.score)}
+    if annotations is not None:
+        for i, j, m in zip(annotations.i, annotations.j, annotations.meme_feve):
+            known[(min(i, j), max(i, j))] = 1.0 if m else -1.0
+    exact = canon is not None and gray is not None
+    hp = details(gray) if exact else None
+    labels = np.full(n, -1)
+    nxt = 0
+    for k in np.unique(comp):
+        idx = np.where(comp == k)[0]
+        if len(idx) == 1:
+            labels[idx] = nxt
+            nxt += 1
+            continue
+        V = {j: _variants(canon[j]) for j in idx} if exact else None
+        S = np.eye(len(idx))
+        for a in range(len(idx)):
+            for b in range(a + 1, len(idx)):
+                i, j = int(idx[a]), int(idx[b])
+                s = known.get((i, j))
+                if s is None:
+                    s = max(_ncc(canon[i], V[j]), _ncc(hp[i], [hp[j]])) if exact else 0.0
+                S[a, b] = S[b, a] = s
+        D = np.clip(1 - S, 0, 2)
+        np.fill_diagonal(D, 0)
+        cl = fcluster(linkage(squareform(D, checks=False), 'complete'), t=1 - seuil + 1e-9, criterion='distance')
+        labels[idx] = cl - 1 + nxt
+        nxt += cl.max()
+    return np.unique(labels, return_inverse=True)[1]

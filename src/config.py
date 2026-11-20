@@ -8,6 +8,7 @@ DATA_DIR = DATA / "feve"
 SPLIT_CSV = DATA / "splits" / "split.csv"
 EXCLUSIONS_CSV = DATA / "exclusions.csv"
 GROUPS_CSV = DATA / "groups.csv"
+ANNOT_CSV = DATA / "annotations_paires.csv"
 FEAT_DIR = DATA / "features"
 
 MODELS = ROOT / "models"

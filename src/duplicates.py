@@ -12,6 +12,8 @@
 import cv2
 import numpy as np
 import pandas as pd
+from typing import cast
+
 from scipy import ndimage
 from scipy.sparse import coo_matrix
 from scipy.cluster.hierarchy import fcluster, linkage
@@ -20,6 +22,15 @@ from scipy.spatial.distance import squareform
 from sklearn.neighbors import NearestNeighbors
 
 from .config import ANNOT_CSV, GROUPS_CSV
+
+def _largest_filled(m) -> np.ndarray:
+    """Plus grande composante connexe du masque, trous comblés."""
+    lbl, k = cast(tuple, ndimage.label(m))
+    lbl = np.asarray(lbl, dtype=np.int64)
+    if k:
+        m = lbl == (np.argmax(np.bincount(lbl.ravel())[1:]) + 1)
+    return np.asarray(ndimage.binary_fill_holes(m), dtype=bool)
+
 
 S = 64
 R = 22.0
@@ -36,13 +47,10 @@ def bean_masks(X):
         border = np.concatenate([L[:3].reshape(-1, 3), L[-3:].reshape(-1, 3),
                                  L[:, :3].reshape(-1, 3), L[:, -3:].reshape(-1, 3)])
         d = np.linalg.norm(L - np.median(border, 0), axis=-1)
-        d8 = cv2.normalize(d, None, 0, 255, cv2.NORM_MINMAX).astype(np.uint8)
+        d8 = ((d - d.min()) / (np.ptp(d) + 1e-6) * 255).astype(np.uint8)
         _, m = cv2.threshold(cv2.GaussianBlur(d8, (3, 3), 0), 0, 1, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
         m = cv2.morphologyEx(m, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
-        lbl, k = ndimage.label(m)
-        if k:
-            m = lbl == (np.argmax(np.bincount(lbl.ravel())[1:]) + 1)
-        masks[i] = ndimage.binary_fill_holes(m)
+        masks[i] = _largest_filled(m)
     return masks, lab
 
 
@@ -165,7 +173,8 @@ def redundant_blurry(df, g, nettete, ecart=0.3):
     d = pd.DataFrame({'groupe': g, 'class': df['class'].values, 'nettete': nettete}, index=df.index)
     d['nettete_max'] = d.groupby('groupe').nettete.transform('max')
     d['taille'] = d.groupby('groupe').nettete.transform('size')
-    return d[(d.taille > 1) & (d.nettete_max - d.nettete >= ecart)].sort_values(['groupe', 'nettete'])
+    out: pd.DataFrame = d.loc[(d.taille > 1) & (d.nettete_max - d.nettete >= ecart)]
+    return out.sort_values(by=['groupe', 'nettete'])
 
 
 def save_groups(df, g):
@@ -204,14 +213,17 @@ def build_groups_complete(P, n, seuil, annotations=None, canon=None, gray=None):
             labels[idx] = nxt
             nxt += 1
             continue
-        V = {j: _variants(canon[j]) for j in idx} if exact else None
+        V = {int(j): _variants(canon[j]) for j in idx} if exact and canon is not None else None
         S = np.eye(len(idx))
         for a in range(len(idx)):
             for b in range(a + 1, len(idx)):
                 i, j = int(idx[a]), int(idx[b])
                 s = known.get((i, j))
                 if s is None:
-                    s = max(_ncc(canon[i], V[j]), _ncc(hp[i], [hp[j]])) if exact else 0.0
+                    if exact and V is not None and hp is not None and canon is not None:
+                        s = max(_ncc(canon[i], V[j]), _ncc(hp[i], [hp[j]]))
+                    else:
+                        s = 0.0
                 S[a, b] = S[b, a] = s
         D = np.clip(1 - S, 0, 2)
         np.fill_diagonal(D, 0)

@@ -1,11 +1,22 @@
 """Prétraitement : segmentation fève / fond, normalisation, augmentation."""
 import cv2
 import numpy as np
+from typing import cast
+
 from scipy import ndimage
+
+def _largest_filled(m) -> np.ndarray:
+    """Plus grande composante connexe du masque, trous comblés."""
+    lbl, k = cast(tuple, ndimage.label(m))
+    lbl = np.asarray(lbl, dtype=np.int64)
+    if k:
+        m = lbl == (np.argmax(np.bincount(lbl.ravel())[1:]) + 1)
+    return np.asarray(ndimage.binary_fill_holes(m), dtype=bool)
+
 
 BG_LAB = np.array([224.0, 127.0, 111.0], np.float32)   # fond (LAB OpenCV 8 bits) : médiane des coins, images d'entraînement
 SEUIL = 120.0                                              # seuil d'Otsu global sur le score fève/fond, images d'entraînement
-SURFACE_MIN = 0.30                                         # en dessous : segmentation jugée non fiable -> disque central
+SURFACE_MIN = 0.30                                         # en dessous : segmentation jugée non fiable -> segmentation par la couleur
 
 
 def estimate_background(X, k=4):
@@ -30,34 +41,42 @@ def estimate_threshold(X, n=600, seed=0, **kw):
     return float(threshold_otsu(np.concatenate([bean_score(X[i], **kw).ravel() for i in idx])))
 
 
-def _disk(shape, r=0.4):
+def _disk(shape, r=0.47):
     h, w = shape
     yy, xx = np.mgrid[:h, :w]
     return (yy - (h - 1) / 2) ** 2 + (xx - (w - 1) / 2) ** 2 <= (r * min(h, w)) ** 2
 
 
+def color_mask(img, bg=BG_LAB):
+    """Segmentation par la couleur : chaque pixel est attribué à la couleur la plus proche (plan a*b*),
+    entre celle du fond et celle de la fève (médiane du centre de l'image, où se trouve toujours la fève)."""
+    L = cv2.cvtColor(cv2.GaussianBlur(img, (3, 3), 0), cv2.COLOR_RGB2LAB).astype(np.float32)
+    ab = L[..., 1:]
+    feve = np.median(ab[_disk(ab.shape[:2], 0.25)], axis=0)
+    m = (np.linalg.norm(ab - feve, axis=-1) < np.linalg.norm(ab - bg[1:], axis=-1)).astype(np.uint8)
+    m = cv2.morphologyEx(m, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+    m = cv2.morphologyEx(m, cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8))
+    return _largest_filled(m)
+
+
 def bean_mask(img, bg=BG_LAB, t=SEUIL, w=5.0, surface_min=SURFACE_MIN, return_fallback=False):
     """Masque de la fève : score > seuil global, nettoyage morphologique, plus grande composante, trous comblés.
-    Si la surface obtenue est trop faible (fève pâle proche du fond), on utilise le disque central :
-    les images sont des découpes centrées sur la fève."""
+    Si la surface obtenue est trop faible (fève pâle et floue, proche du fond), on bascule sur color_mask."""
     s = cv2.GaussianBlur(bean_score(img, bg, w), (5, 5), 0)
     m = (s > t).astype(np.uint8)
     m = cv2.morphologyEx(m, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
     m = cv2.morphologyEx(m, cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8))
-    lbl, k = ndimage.label(m)
-    if k:
-        m = lbl == (np.argmax(np.bincount(lbl.ravel())[1:]) + 1)
-    m = ndimage.binary_fill_holes(m)
+    m = _largest_filled(m)
     fb = m.mean() < surface_min
     if fb:
-        m = _disk(m.shape)
+        m = color_mask(img, bg)
     return (m, fb) if return_fallback else m
 
 
 def bean_masks(X, return_fallback=False, **kw):
-    out = [bean_mask(x, return_fallback=True, **kw) for x in X]
-    M = np.stack([o[0] for o in out])
-    return (M, np.array([o[1] for o in out])) if return_fallback else M
+    out = [cast(tuple, bean_mask(x, return_fallback=True, **kw)) for x in X]
+    M = np.stack([np.asarray(o[0], dtype=bool) for o in out])
+    return (M, np.array([bool(o[1]) for o in out])) if return_fallback else M
 
 
 def normalize(X):

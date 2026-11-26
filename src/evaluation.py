@@ -19,3 +19,15 @@ def bhattacharyya_gauss(A, B, eps=1e-6):
 def jeffries_matusita(A, B):
     """Distance de Jeffries-Matusita, dans [0, 2] : 0 = classes confondues, 2 = parfaitement séparées."""
     return 2 * (1 - np.exp(-bhattacharyya_gauss(A, B)))
+
+
+def classification_metrics(y, pred, proba=None):
+    """Indicateurs de la Partie VI (moyennes macro pour les indicateurs par classe)."""
+    from sklearn.metrics import (accuracy_score, cohen_kappa_score, f1_score, matthews_corrcoef,
+                                 precision_score, recall_score, roc_auc_score)
+    m = {"accuracy": accuracy_score(y, pred), "précision": precision_score(y, pred, average="macro", zero_division=0),
+         "rappel": recall_score(y, pred, average="macro"), "macro-F1": f1_score(y, pred, average="macro"),
+         "MCC": matthews_corrcoef(y, pred), "kappa": cohen_kappa_score(y, pred)}
+    if proba is not None:
+        m["ROC-AUC"] = roc_auc_score(y, proba, multi_class="ovr", average="macro")
+    return m

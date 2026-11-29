@@ -25,9 +25,9 @@ def classification_metrics(y, pred, proba=None):
     """Indicateurs de la Partie VI (moyennes macro pour les indicateurs par classe)."""
     from sklearn.metrics import (accuracy_score, cohen_kappa_score, f1_score, matthews_corrcoef,
                                  precision_score, recall_score, roc_auc_score)
-    m = {"accuracy": accuracy_score(y, pred), "précision": precision_score(y, pred, average="macro", zero_division=0),
-         "rappel": recall_score(y, pred, average="macro"), "macro-F1": f1_score(y, pred, average="macro"),
+    m = {"accuracy": accuracy_score(y, pred), "précision (macro)": precision_score(y, pred, average="macro", zero_division=0),
+         "rappel (macro)": recall_score(y, pred, average="macro"), "macro-F1": f1_score(y, pred, average="macro"),
          "MCC": matthews_corrcoef(y, pred), "kappa": cohen_kappa_score(y, pred)}
     if proba is not None:
-        m["ROC-AUC"] = roc_auc_score(y, proba, multi_class="ovr", average="macro")
+        m["ROC-AUC (macro)"] = roc_auc_score(y, proba, multi_class="ovr", average="macro")
     return m

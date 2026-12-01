@@ -120,3 +120,16 @@ def load_images(df, size=IMG_SIZE):
         for p in df.path
     ])
     return X, df.label.to_numpy()
+
+
+def load_images_local(df, size=IMG_SIZE, workdir=None):
+    """Comme load_images, mais lit les images dans une copie décompressée de data/feve.zip placée dans un
+    dossier temporaire local : bien plus rapide quand le projet est sur Google Drive (Colab)."""
+    import tempfile
+    from pathlib import Path
+    root = Path(workdir or tempfile.gettempdir()) / "feve_local"
+    if not (root / "data" / "feve").exists():
+        with zipfile.ZipFile(ZIP_PATH) as z:
+            z.extractall(root / "data")
+    X = np.stack([np.asarray(Image.open(root / p).convert("RGB").resize((size, size))) for p in df.path])
+    return X, df.label.to_numpy()

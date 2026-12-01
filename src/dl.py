@@ -355,3 +355,26 @@ def bootstrap_diff(y, pred_a, pred_b, groups, n=2000, seed=0):
         d.append(f1_score(y[s], pred_a[s], average="macro") - f1_score(y[s], pred_b[s], average="macro"))
     d = np.array(d)
     return f1_score(y, pred_a, average="macro") - f1_score(y, pred_b, average="macro"), *np.percentile(d, [2.5, 97.5])
+
+
+# ---------------------------------------------------------------- Partie V : ablation
+ABLATIONS = {  # variante : (nom, corps, tête, espaces de couleur, modèle identique de la Partie IV)
+    "A1": ("CNN seul", "cnn", "linear", ("RGB",), "M1"),
+    "A2": ("CNN + espaces de couleur", "cnn", "linear", ("RGB", "HSV", "LAB"), None),
+    "A3": ("CNN multi-échelle + fusion", "multiscale", "linear", ("RGB",), "M4"),
+    "A4": ("CNN + siamois", "cnn", "siamese", ("RGB",), "M6"),
+    "A5": ("CNN + ANFIS", "cnn", "anfis", ("RGB",), None),
+    "A6": ("CNN + Transformer + siamois", "cnn_transformer", "siamese", ("RGB",), "M7"),
+    "A7": ("CNN-Transformer-ANFIS (complet)", "multiscale_transformer", "anfis", ("RGB",), "M8"),
+}
+
+
+@torch.no_grad()
+def anfis_firing(model, loader):
+    """Force normalisée de chaque règle floue pour chaque image -> (n, règles)."""
+    model.eval()
+    out = []
+    for x, _, _ in loader:
+        x = x.to(DEVICE)
+        out.append(model.head.firing(model.reduce(model.body(x))).float().cpu())
+    return torch.cat(out).numpy()

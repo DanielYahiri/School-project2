@@ -1,0 +1,14 @@
+# Dépendances de l'application seule (Streamlit Community Cloud).
+# PyTorch en version CPU : bien plus léger que la version GPU installée par défaut.
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch
+torchvision
+streamlit>=1.50
+altair
+numpy
+pandas
+pillow
+opencv-python-headless
+scipy
+scikit-learn
+reportlab

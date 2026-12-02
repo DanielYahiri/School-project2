@@ -1,0 +1,15 @@
+[theme]
+primaryColor = "#5A2A10"
+backgroundColor = "#FFFDFB"
+secondaryBackgroundColor = "#F7F1EA"
+textColor = "#2B1A10"
+font = "sans serif"
+
+[client]
+toolbarMode = "viewer"
+
+[server]
+maxUploadSize = 20
+
+[browser]
+gatherUsageStats = false

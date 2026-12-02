@@ -1,36 +1,72 @@
-"""Application Streamlit : classification d'une fève de cacao.  Lancement : streamlit run app/app.py"""
-import sys
-from pathlib import Path
+"""CacaoScan : application de démonstration du modèle final (Partie VIII).
 
-sys.path.append(str(Path(__file__).resolve().parents[1]))
+Lancement, depuis la racine du dépôt :  streamlit run app/app.py
 
-import numpy as np
+Organisation :
+    app.py            point d'entrée : configuration, menu latéral, routage
+    vues/             une page par rubrique (accueil, classification, analyse des images, historique, à propos)
+    inference.py      chargement du modèle, prétraitement, prédiction, Grad-CAM (aucune dépendance à Streamlit)
+    rapport.py        fiche de classification PDF
+    etat.py           cache des ressources, historique et état partagé entre les pages
+    ui.py             identité visuelle et composants HTML
+    precalcul.py      performances sur l'ensemble de test (assets/performances.json)
+"""
 import streamlit as st
-from PIL import Image
 
-from src.colorspaces import convert
-from src.config import CLASSES, IMG_SIZE, MODELS
+import etat
+import inference as inf
+import ui
+from ui import fr, html
+from vues import accueil, analyse_images, apropos, classification, historique
 
-MODEL_PATH = MODELS / "best_model.pt"
+st.set_page_config(page_title="CacaoScan · classification des fèves de cacao", page_icon="🫘", layout="wide",
+                   initial_sidebar_state="auto")
+ui.styles()
 
+if not inf.MODEL_PATH.exists():
+    ui.entete("Modèle introuvable", "Le fichier du modèle final est absent.", "⚠️")
+    st.error(f"Placez **`modele_final.pt`** (produit par le notebook 07) dans "
+             f"`{inf.MODEL_PATH.relative_to(inf.ROOT)}`, puis rechargez la page.")
+    st.stop()
 
-def predict(img):
-    """-> probabilités (3,). À brancher sur le modèle final."""
-    raise NotImplementedError
+try:
+    m = etat.modele()
+except Exception as e:  # fichier corrompu ou incompatible
+    st.error(f"Le modèle n'a pas pu être chargé : {e}")
+    st.stop()
 
+st.session_state.setdefault("page", "Accueil")
 
-st.title("Classification des fèves de cacao")
-f = st.file_uploader("Image (JPG / PNG)", type=["jpg", "jpeg", "png"])
+# ---------------------------------------------------------------- panneau latéral
+with st.sidebar:
+    html('<div style="font-family:Fraunces,serif;font-size:1.6rem;font-weight:700;margin:.2rem 0 0 0">🫘 CacaoScan</div>'
+         '<div style="opacity:.75;font-size:.85rem;margin-bottom:1.1rem">Classification des fèves de cacao</div>')
+    for p in etat.PAGES:
+        st.button(p, key=f"nav_{p}", icon=etat.ICONES[p], width="stretch",
+                  type="primary" if st.session_state.page == p else "secondary", on_click=etat.aller, args=(p,))
+    n = len(etat.historique())
+    if n:
+        html(f'<div style="font-size:.75rem;opacity:.65;margin:.9rem 0 0 .8rem">{n} analyse{"s" if n > 1 else ""} '
+             "dans l'historique</div>")
+    st.divider()
+    st.markdown("**Réglages d'affichage**")
+    st.slider("Repère de confiance élevée", 0.50, 0.95, 0.70, 0.05, key="seuil",
+              help="Au-dessus de ce score, le résultat est affiché « confiance élevée ». C'est une convention de lecture, "
+                   "pas une validation scientifique.")
+    st.toggle("Explication Grad-CAM", value=True, key="avec_carte",
+              help="Carte des régions de l'image qui contribuent le plus à la prédiction.")
+    st.slider("Opacité de la carte", 0.2, 0.8, 0.45, 0.05, key="opacite")
+    st.divider()
+    html(f"""<div style="background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);border-radius:14px;
+      padding:.8rem .95rem;font-size:.8rem;line-height:1.7">
+      <div style="font-size:.7rem;letter-spacing:.12em;text-transform:uppercase;opacity:.7">Modèle en service</div>
+      <b style="font-size:.95rem">EfficientNet-B0 · M3</b><br>
+      {fr(m.meta['parametres'] / 1e6, 1)} M de paramètres · {m.taille} × {m.taille} px<br>
+      macro-F1 test <b>{fr(m.meta.get('macro_f1_test', float('nan')))}</b> · graine {m.meta.get('graine', '—')}</div>
+      <div style="font-size:.76rem;opacity:.75;line-height:1.6;margin-top:1rem">ASSAMOI Amoin Armida Yassine<br>
+      YAHIRI Boh Daniel<br>Encadrant : Dr Ayikpa<br>Master 2 DSIA · UFHB</div>""")
 
-if f:
-    img = np.asarray(Image.open(f).convert("RGB").resize((IMG_SIZE, IMG_SIZE)))
-    cols = st.columns(3)
-    for col, s in zip(cols, ["RGB", "HSV", "LAB"]):
-        col.image(convert(img, s), caption=s, width=150)
-
-    if not MODEL_PATH.exists():
-        st.warning(f"Modèle introuvable : {MODEL_PATH.name}")
-    else:
-        p = predict(img)
-        st.subheader(f"Catégorie prédite : {CLASSES[int(np.argmax(p))].title()}")
-        st.bar_chart({c.title(): float(v) for c, v in zip(CLASSES, p)})
+# ---------------------------------------------------------------- routage
+{"Accueil": accueil, "Classification": classification, "Analyse des images": analyse_images,
+ "Historique": historique, "À propos": apropos}[st.session_state.page].afficher()
+ui.pied()

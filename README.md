@@ -124,13 +124,76 @@ Les notebooks s'exécutent dans l'ordre, depuis le dossier `notebooks/`. Les Par
 
 **Modèles entraînés** : ils ne sont pas versionnés, car trop lourds. Ils sont à placer dans `models/` (`ml_meilleur.joblib`, `dl/M3_s42.pt`, …). Lien de téléchargement : *à compléter*.
 
-## Application (Partie VIII)
+## Application (Partie VIII) : CacaoScan
 
-*Section à compléter.*
+Application Streamlit de démonstration du modèle final **M3 (EfficientNet-B0, graine 42, macro-F1 test 0,952)**. Elle
+reproduit exactement le prétraitement et le modèle validés dans le mémoire ; les tests automatiques le vérifient.
+
+### Lancement
+
+Depuis la racine du dépôt, avec `models/modele_final.pt` en place (produit par le notebook 07) :
 
 ```powershell
+pip install -r app/requirements.txt
 streamlit run app/app.py
 ```
+
+L'application s'ouvre sur `http://localhost:8501`. Streamlit 1.50 ou plus récent est nécessaire.
+
+### Fonctionnalités
+
+| Rubrique | Contenu |
+|---|---|
+| **Accueil** | Présentation, fiche technique du modèle, accès direct à l'analyse |
+| **Classification** | Une fève : import JPG / PNG, caméra ou galerie des 880 images de test ; vérification du format et des dimensions ; catégorie prédite, scores de confiance des 3 catégories, temps d'inférence, contrôles qualité, Grad-CAM, **fiche PDF**. Plusieurs fèves : traitement par lot, répartition, export CSV |
+| **Analyse des images** | Prétraitement réellement appliqué (carré central → 60 × 60 px → normalisation ImageNet), espaces RGB / HSV / LAB et leurs 9 canaux, Grad-CAM commenté, couleur de la fève face aux références |
+| **Historique** | Analyses de la session (date, fichier, catégorie, 3 scores, temps d'inférence), comparaison graphique, export CSV |
+| **À propos** | Contexte, méthode, performances détaillées (matrice de confusion, ROC, effet du seuil, comparaison des modèles, galerie des erreurs), limites |
+
+Choix de rigueur :
+- les scores sont présentés comme la confiance du réseau, pas comme des certitudes ; le repère « confiance élevée » est une convention d'affichage réglable, pas une validation ;
+- HSV et LAB sont affichés pour l'analyse uniquement : le modèle ne reçoit que l'image RGB ;
+- Grad-CAM est calculé sur le bloc 5 réel d'EfficientNet-B0 et présenté comme une localisation des régions contributives ;
+- aucune image n'est enregistrée sur le serveur ; l'historique disparaît à la fermeture de l'onglet (miniatures seulement sur accord) ;
+- l'application ne remplace ni une expertise professionnelle de la qualité du cacao, ni l'épreuve officielle à la coupe.
+
+### Organisation du code
+
+```
+app/
+  app.py          point d'entrée : configuration, menu latéral, routage
+  vues/           une page par rubrique (accueil, classification, analyse_images, historique, apropos)
+  inference.py    chargement du modèle, prétraitement, prédiction, Grad-CAM, contrôles qualité (sans Streamlit)
+  rapport.py      fiche de classification PDF (ReportLab)
+  etat.py         cache des ressources, historique et état partagé entre les pages
+  ui.py           identité visuelle et composants
+  precalcul.py    performances sur le test -> assets/performances.json
+  assets/         bannière, illustration, performances pré-calculées
+tests/            tests automatiques de l'application
+.streamlit/       thème de l'application
+```
+
+Si le modèle change, régénérer les performances : `python app/precalcul.py`.
+
+### Tests
+
+```powershell
+python -m pytest tests -v
+```
+
+12 tests, tous réussis :
+- **fidélité** : image identique à celle de `src.data.load_images` ; probabilités identiques à `src.dl.predict` sur les 880 images de test (écart < 10⁻⁴) ; macro-F1 retrouvée (0,952) ;
+- **fiabilité** : probabilités de somme 1, associées à la bonne classe ; poids inchangés après Grad-CAM ;
+- **formats** : JPG et PNG donnent le même résultat ; PNG transparent et grande image rectangulaire acceptés ; fichier corrompu, GIF et image trop petite refusés avec un message clair ;
+- **exports** : fiche PDF valide ; identifiant d'historique propre à chaque image.
+
+L'affichage a aussi été vérifié sur écran large (1 440 px) et sur mobile (400 px).
+
+### Limites techniques restantes
+
+- Le modèle a appris sur des photos de 60 × 60 px, sur fond blanc bleuté : une photo prise autrement peut être mal classée (les contrôles qualité le signalent, sans pouvoir le corriger).
+- La caméra du navigateur ne fonctionne qu'en local (`localhost`) ou en HTTPS.
+- Le temps d'inférence affiché dépend de la machine (processeur ou GPU).
 
 ## Structure
 
@@ -150,7 +213,8 @@ results/
   figures/               figures des notebooks
   tables/                résultats chiffrés (CSV)
 docs/                    photos de référence de l'épreuve à la coupe
-app/app.py               application Streamlit
+app/                     application Streamlit CacaoScan (voir Partie VIII)
+tests/                   tests automatiques de l'application
 ```
 
 ## Références

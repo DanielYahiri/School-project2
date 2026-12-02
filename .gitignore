@@ -39,3 +39,6 @@ wandb/
 # Archives (sauf le dataset)
 *.zip
 !data/feve.zip
+
+# Exception : le modèle final (≈ 16 Mo) est versionné pour que l'application fonctionne une fois déployée
+!models/modele_final.pt

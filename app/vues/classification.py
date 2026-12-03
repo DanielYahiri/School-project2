@@ -97,7 +97,7 @@ def verifier_et_lancer(m):
     h, w = img.shape[:2]
     html(f"""<div class="carte"><h4>2 · Vérifier l'image</h4>
       <div style="display:flex;gap:1rem;align-items:center">
-        <img src="{ui.image_b64(inf.apercu(img, 120))}" style="width:96px;height:96px;border-radius:12px;image-rendering:pixelated"/>
+        <img src="{ui.image_b64(inf.apercu_entier(img, 160))}" style="width:96px;height:96px;border-radius:12px;object-fit:contain;background:#F7F1EA;flex-shrink:0"/>
         <div class="sous nomfichier" style="line-height:1.75"><b style="color:{ui.ENCRE}">{c['nom']}</b><br>
           {inf.format_image(c['data'])} · {w} × {h} px · {fr(c['taille_ko'], 1)} Ko<br>source : {c['source']}</div></div></div>""")
     deja = s.get("courant", {}).get("cle") == c["cle"]
@@ -156,9 +156,6 @@ def une_feve():
                 resultat(m, etat.analyser(c["data"], avec_carte), c, seuil, avec_carte, opacite, v)
             st.button("Nouvelle analyse", icon=":material/restart_alt:", on_click=nouvelle_analyse)
             return
-        if code == "eloignee":
-            st.warning("**Image éloignée des photos d'entraînement.** Elle ressemble moins aux fèves du jeu de données "
-                       "que 99,5 % des fèves de test : la catégorie ci-dessous est donnée sous réserve.", icon=":material/warning:")
         resultat(m, etat.analyser(c["data"], avec_carte), c, seuil, avec_carte, opacite, v)
 
 
@@ -228,11 +225,18 @@ def resultat(m, a, c, seuil, avec_carte, opacite, v=None):
     k, vraie = a.classe, c["vraie"]
     texte, style = etat.niveau_confiance(a.confiance, seuil)
     pilules = [(("✓ " if style == "ok" else "! ") + texte, style)]
+    indicatif = v is not None and gf.verdict(v)[0] == "eloignee"
+    if indicatif:
+        pilules.append(("ⓘ Résultat indicatif", "neutre"))
     if vraie is not None:
         pilules.append(("✓ Conforme à la vraie catégorie", "ok") if vraie == k
                        else (f"✗ Vraie catégorie : {inf.NOMS[vraie]}", "erreur"))
     ui.carte_resultat(inf.NOMS[k], inf.COULEURS[k], DESCRIPTIONS[k], a.confiance, pilules,
                       ui.barres_probas(inf.NOMS, a.probas, inf.COULEURS))
+    if indicatif:
+        st.caption("ⓘ **Résultat indicatif** : cette photo a été prise dans des conditions différentes des images "
+                   "d'entraînement (60 × 60 px, fond blanc bleuté, même appareil). Le modèle a été validé sur ces "
+                   "conditions (macro-F1 0,952) ; sur une autre photo, sa fiabilité n'est pas mesurée.")
     st.caption(f"Les pourcentages sont les scores de confiance du réseau (softmax), pas des certitudes. Le repère « confiance "
                f"élevée » (≥ {pct(seuil)}) est une convention d'affichage réglable dans le panneau latéral, pas une "
                "validation scientifique.")

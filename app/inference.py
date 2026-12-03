@@ -224,6 +224,18 @@ def apercu(img: np.ndarray, taille: int = 240) -> np.ndarray:
     return cv2.resize(img, (taille, taille), interpolation=interp)
 
 
+def apercu_entier(img: np.ndarray, taille: int = 160) -> np.ndarray:
+    """Image entière réduite (sans recadrage), sur fond crème, pour voir ce qui a été importé."""
+    h, w = img.shape[:2]
+    f = taille / max(h, w)
+    interp = cv2.INTER_NEAREST if f > 1 else cv2.INTER_AREA
+    r = cv2.resize(img, (max(1, round(w * f)), max(1, round(h * f))), interpolation=interp)
+    toile = np.full((taille, taille, 3), (247, 241, 234), np.uint8)
+    y0, x0 = (taille - r.shape[0]) // 2, (taille - r.shape[1]) // 2
+    toile[y0:y0 + r.shape[0], x0:x0 + r.shape[1]] = r
+    return toile
+
+
 def avec_contour(img: np.ndarray, masque: np.ndarray, taille: int = 240) -> np.ndarray:
     out = agrandir(img, taille).copy()
     m = cv2.resize(masque.astype(np.uint8), (taille, taille), interpolation=cv2.INTER_NEAREST)

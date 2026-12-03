@@ -58,20 +58,25 @@ def choisir_image():
                               "cle": etat.cle(data), "taille_ko": len(data) / 1024}
     elif not ex.empty:
         s.setdefault("galerie", tirer_galerie())
-        for ligne in (s.galerie[:3], s.galerie[3:]):
-            cs = st.columns(3)
-            for c, i in zip(cs, ligne):
-                with c:
-                    sel = s.get("exemple") == i
-                    st.image(etat.vignette(ex.path[i]), width="stretch")
-                    if st.button("✓" if sel else "Choisir", key=f"g{i}", width="stretch",
-                                 type="primary" if sel else "secondary"):
-                        data = etat.octets_exemple(ex.path[i])
-                        s.exemple = i
-                        s.candidat = {"data": data, "nom": ex.path[i].split("/")[-1], "vraie": int(ex.label[i]),
-                                      "source": "Galerie de test", "cle": etat.cle(data), "taille_ko": len(data) / 1024}
-                        st.rerun()
-        if st.button(":material/shuffle: Autres fèves", width="stretch"):
+        cle_sel = "sel_" + "_".join(map(str, s.galerie))   # nouvelle sélection à chaque tirage
+        choix = s.get(cle_sel)
+        # vignettes en grille fixe de 3 colonnes (même sur téléphone), numérotées ; la sélection est encadrée
+        html('<div class="galerie">' + "".join(
+            f'<div class="g{" sel" if choix == n else ""}"><img src="{ui.image_b64(etat.vignette(ex.path[i], 160))}"/>'
+            f'<span class="num">{"✓" if choix == n else n}</span></div>'
+            for n, i in enumerate(s.galerie, 1)) + "</div>")
+        choix = st.pills("Sélectionnez une fève (numéro sur la vignette)", list(range(1, len(s.galerie) + 1)),
+                         format_func=lambda n: f"  {n}  ", key=cle_sel)
+        b1, b2 = st.columns([1.6, 1])
+        if b1.button("Choisir cette fève", type="primary", icon=":material/check:", width="stretch",
+                     disabled=choix is None):
+            i = s.galerie[choix - 1]
+            data = etat.octets_exemple(ex.path[i])
+            s.exemple = i
+            s.candidat = {"data": data, "nom": ex.path[i].split("/")[-1], "vraie": int(ex.label[i]),
+                          "source": "Galerie de test", "cle": etat.cle(data), "taille_ko": len(data) / 1024}
+            st.rerun()
+        if b2.button("Autres", icon=":material/shuffle:", width="stretch", help="Tirer six autres fèves"):
             s.galerie = tirer_galerie()
             st.rerun()
     else:

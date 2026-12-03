@@ -219,6 +219,16 @@ table.metriques td {{padding: .65rem .3rem; border-bottom: 1px solid #F4EDE5; co
   .kpi {{padding: .7rem .9rem;}} .kpi .v {{font-size: 1.5rem;}}
 }}
 
+/* galerie de choix : grille fixe de 3 colonnes, sélection encadrée */
+.galerie {{display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; margin: .2rem 0 .6rem 0;}}
+.galerie .g {{position: relative; border-radius: 12px; overflow: hidden; border: 2px solid #EEE4D9; background: white;}}
+.galerie .g img {{width: 100%; height: auto; max-width: none; aspect-ratio: 1; display: block; image-rendering: pixelated;}}
+.galerie .g .num {{position: absolute; top: .3rem; left: .3rem; min-width: 1.4rem; height: 1.4rem; border-radius: 99px;
+  background: rgba(255,255,255,.92); color: {ENCRE}; font-size: .75rem; font-weight: 700; display: grid; place-items: center;
+  padding: 0 .3rem;}}
+.galerie .g.sel {{border: 3px solid {CACAO}; box-shadow: 0 6px 16px -8px rgba(90,42,16,.6);}}
+.galerie .g.sel .num {{background: {CACAO}; color: white;}}
+
 /* aperçu d'un lot */
 .lot {{display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: .6rem;}}
 .lot .t {{background: white; border-radius: 12px; padding: .35rem; border: 1px solid #EEE4D9; position: relative;}}

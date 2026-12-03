@@ -126,6 +126,8 @@ Les notebooks s'exécutent dans l'ordre, depuis le dossier `notebooks/`. Les Par
 
 ## Application (Partie VIII) : CacaoScan
 
+**Application en ligne : [cacoascan.streamlit.app](https://cacoascan.streamlit.app/)**
+
 Application Streamlit de démonstration du modèle final **M3 (EfficientNet-B0, graine 42, macro-F1 test 0,952)**. Elle
 reproduit exactement le prétraitement et le modèle validés dans le mémoire ; les tests automatiques le vérifient.
 

@@ -157,16 +157,14 @@ def resultat(m, a, c, seuil, avec_carte, opacite):
         html(f'<div class="carte" style="height:100%"><h4>Contrôles qualité</h4>{ui.controles(inf.controles_qualite(a, m.taille))}</div>')
 
     ui.section("Ce que voit le modèle", "de l'image importée à l'explication")
-    f1, f2, f3 = st.columns(3)
-    f1.markdown(ui.figure(inf.apercu(a.originale), f"<b>Image importée</b> · {w} × {h} px"), unsafe_allow_html=True)
-    f2.markdown(ui.figure(inf.avec_contour(a.image, a.masque), f"<b>Entrée du modèle</b> · {m.taille} × {m.taille} px, "
-                          "contour de la fève"), unsafe_allow_html=True)
+    cases = [(inf.apercu(a.originale), f"<b>Image importée</b> · {w} × {h} px", ""),
+             (inf.avec_contour(a.image, a.masque), f"<b>Entrée du modèle</b> · {m.taille} × {m.taille} px, contour de la fève", "")]
     if avec_carte and a.carte is not None:
-        f3.markdown(ui.figure(inf.superposer_carte(a.image, a.carte, alpha=opacite),
-                              f"<b>Grad-CAM</b> · régions qui contribuent le plus à « {inf.NOMS[k]} »"),
-                    unsafe_allow_html=True)
-    else:
-        f3.info("Activez « Explication Grad-CAM » dans le panneau latéral.")
+        cases.append((inf.superposer_carte(a.image, a.carte, alpha=opacite),
+                      f"<b>Grad-CAM</b> · régions qui contribuent le plus à « {inf.NOMS[k]} »", ""))
+    html(ui.defilement(cases, largeur=220))
+    if not (avec_carte and a.carte is not None):
+        st.caption("Activez « Explication Grad-CAM » dans le panneau latéral pour voir la carte.")
 
     st.write("")
     b1, b2, b3 = st.columns(3)

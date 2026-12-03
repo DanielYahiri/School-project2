@@ -179,6 +179,15 @@ table.metriques td {{padding: .65rem .3rem; border-bottom: 1px solid #F4EDE5; co
 .etape b {{display: block; color: {ENCRE}; margin-bottom: .3rem;}}
 @media (max-width: 900px) {{ .etapes {{grid-template-columns: 1fr 1fr;}} .hero h1 {{font-size: 2rem;}} }}
 
+/* rangées qui défilent horizontalement */
+.defil {{display: flex; gap: 1rem; overflow-x: auto; scroll-snap-type: x mandatory; padding: .2rem .1rem 1rem .1rem;
+  -webkit-overflow-scrolling: touch; scrollbar-width: thin; scrollbar-color: #D9C7B5 transparent;}}
+.defil .case {{scroll-snap-align: start; background: white; border: 1px solid #EEE4D9; border-radius: 16px; padding: .7rem;}}
+.defil::-webkit-scrollbar {{height: 8px;}}
+.defil::-webkit-scrollbar-thumb {{background: #D9C7B5; border-radius: 99px;}}
+.defil-aide {{display: none; font-size: .78rem; color: {GRIS}; text-align: right; margin-top: -.4rem;}}
+@media (max-width: 900px) {{ .defil-aide {{display: block;}} }}
+
 /* état vide */
 .vide {{display: grid; grid-template-columns: 1fr 1.25fr; gap: 0; border-radius: 20px; overflow: hidden;
   border: 1px solid #EEE4D9; background: white; min-height: 420px;}}
@@ -278,6 +287,17 @@ def figure(img: np.ndarray, legende: str) -> str:
         import cv2
         img = cv2.resize(img, (400, 400), interpolation=cv2.INTER_NEAREST)
     return f'<div class="figure"><img src="{image_b64(img)}" style="width:100%;height:auto;max-height:none;max-width:100%"/><div class="leg">{legende}</div></div>'
+
+
+def defilement(cases: list[tuple[np.ndarray, str, str]], largeur: int = 220) -> str:
+    """Rangée de cartes qui défile horizontalement (au doigt sur mobile, à la molette ou à la barre sur ordinateur).
+
+    cases : (image, légende, texte facultatif)."""
+    html_cases = "".join(
+        f'<div class="case" style="flex:1 0 min({largeur}px, 64vw);max-width:380px">{figure(img, leg)}'
+        f'{f"<div class=sous style=margin-top:.35rem;font-size:.84rem>{txt}</div>" if txt else ""}</div>'
+        for img, leg, txt in cases)
+    return f'<div class="defil">{html_cases}</div><div class="defil-aide">Faites défiler horizontalement →</div>'
 
 
 def pied():

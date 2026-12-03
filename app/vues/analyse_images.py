@@ -49,8 +49,7 @@ def afficher():
               (inf.agrandir(a.image), f"<b>Redimensionnement</b> · {m.taille} × {m.taille} px (méthode PIL de l'entraînement)"),
               (inf.agrandir(inf.entree_normalisee_affichable(m, a.image)),
                "<b>Normalisation ImageNet</b> · tenseur donné au réseau, ramené à 0–255 pour l'affichage")]
-    for col, (img, leg) in zip(st.columns(4), etapes):
-        col.markdown(ui.figure(img, leg), unsafe_allow_html=True)
+    html(ui.defilement([(img, leg, "") for img, leg in etapes], largeur=190))
     moy, ec = m.stats
     st.caption(f"Normalisation par canal : (valeur − moyenne) / écart-type, avec moyenne = ({', '.join(fr(v) for v in moy)}) "
                f"et écart-type = ({', '.join(fr(v) for v in ec)}). Le réseau agrandit ensuite lui-même l'image en interne, "
@@ -61,18 +60,14 @@ def afficher():
     entree = " + ".join(m.espaces)
     st.info(f"Le modèle M3 reçoit uniquement l'image **{entree}**. Les représentations HSV et LAB ci-dessous sont "
             "calculées pour l'analyse : elles ne sont pas des entrées du réseau.", icon=":material/info:")
-    for col, (sp, sous, expl) in zip(st.columns(3), ESPACES):
-        with col:
-            st.markdown(ui.figure(inf.agrandir(inf.convert(a.image, sp), 240), f"<b>{sp}</b> · {sous}"),
-                        unsafe_allow_html=True)
-            html(f'<div class="sous" style="margin-top:.4rem;font-size:.84rem">{expl}</div>')
+    html(ui.defilement([(inf.agrandir(inf.convert(a.image, sp), 240), f"<b>{sp}</b> · {sous}", expl)
+                        for sp, sous, expl in ESPACES], largeur=220))
     st.caption("HSV et LAB sont affichés en « fausses couleurs » : leurs trois canaux sont envoyés tels quels sur les "
                "canaux rouge, vert et bleu de l'écran.")
     with st.expander(":material/grid_view: Les neuf canaux séparément"):
         ch = inf.canaux(a.image)
-        for ligne in (("R", "G", "B"), ("H", "S", "V"), ("L*", "a*", "b*")):
-            for col, nom in zip(st.columns(3), ligne):
-                col.image(inf.agrandir(ch[nom], 150), caption=nom, width=150)
+        html(ui.defilement([(inf.agrandir(ch[nom], 150), f"<b>{nom}</b>", "")
+                            for nom in ("R", "G", "B", "H", "S", "V", "L*", "a*", "b*")], largeur=140))
         st.caption("Niveaux de gris : plus un pixel est clair, plus la valeur du canal est élevée. La catégorie 3 se "
                    "distingue surtout par sa clarté (L*, V) ; les catégories 1 et 2 par la teinte (H) et b*.")
 

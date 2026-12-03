@@ -122,3 +122,61 @@ def test_historique_ne_melange_pas_les_images(test_set):
     import etat
     d1, d2 = inf.lire_exemple(test_set.path.iloc[0]), inf.lire_exemple(test_set.path.iloc[1])
     assert etat.cle(d1) == etat.cle(d1) and etat.cle(d1) != etat.cle(d2)
+
+
+# ---------------------------------------------------------------- 5. garde-fous (avant la prédiction)
+import cv2  # noqa: E402
+
+import garde_fous as gf  # noqa: E402
+from src.preprocess import bean_mask  # noqa: E402
+
+
+@pytest.fixture(scope="module")
+def detecteur(m):
+    return gf.DetecteurHorsDomaine(m)
+
+
+def photo_plusieurs_feves(test_set, n, graine=3):
+    """Fèves de test collées sur un fond clair et uni, comme une photo de plusieurs fèves sur une feuille."""
+    rng = np.random.default_rng(graine)
+    fond = inf.couleur_fond_rgb().astype(int)
+    toile = np.clip(fond + rng.normal(0, 3, (480, 720, 3)), 0, 255).astype(np.uint8)
+    for (x, y), i in zip([(60, 60), (400, 80), (150, 260), (480, 280)][:n], rng.choice(len(test_set), n, replace=False)):
+        im = cv2.resize(inf.lire_image(inf.lire_exemple(test_set.path[i])), (160, 160), interpolation=cv2.INTER_CUBIC)
+        mk = cv2.resize(bean_mask(cv2.resize(im, (60, 60))).astype(np.uint8), (160, 160)) > 0
+        toile[y:y + 160, x:x + 160][mk] = im[mk]
+    return toile
+
+
+def test_une_feve_de_test_n_est_jamais_vue_comme_plusieurs(test_set):
+    n = [gf.detecter_feves(inf.lire_image(inf.lire_exemple(p))).n for p in test_set.path]
+    assert max(n) <= 1
+
+
+@pytest.mark.parametrize("n", [2, 3, 4])
+def test_plusieurs_feves_detectees_et_decoupees(test_set, n):
+    img = photo_plusieurs_feves(test_set, n)
+    d = gf.detecter_feves(img)
+    assert d.fond_uni and d.n == n
+    for b in d.boites:
+        c = gf.decouper(img, b)
+        assert c.shape[0] == c.shape[1] and c.shape[2] == 3
+
+
+def test_feves_de_test_rarement_rejetees(m, test_set, detecteur):
+    X, _ = load_images(test_set)
+    F = np.concatenate([detecteur.caracteristiques(list(X[i:i + 128])) for i in range(0, len(X), 128)])
+    maha, knn = detecteur.scores(F)
+    rapport = np.maximum(maha / detecteur.seuil_maha, knn / detecteur.seuil_knn)
+    assert (rapport > 1).mean() <= 0.015                       # ≈ 1 % signalées « éloignées »
+    assert (rapport > gf.SEUIL_HORS_DOMAINE).mean() == 0        # aucune fève de test déclarée hors domaine
+
+
+def test_images_sans_feve_rejetees(m, detecteur):
+    from PIL import Image as Im
+    banniere = np.asarray(Im.open(ROOT / "app" / "assets" / "banniere.jpg").convert("RGB"))
+    ecran_bruit = np.random.default_rng(0).integers(0, 255, (200, 200, 3), dtype=np.uint8)
+    for img in (banniere, ecran_bruit):
+        e = detecteur.evaluer(inf.au_format_modele(img, m.taille))
+        assert gf.niveau(e)[0] == "hors"
+    assert gf.image_uniforme(np.full((300, 300, 3), 240, np.uint8))

@@ -54,6 +54,33 @@ def analyser(data: bytes, avec_carte: bool) -> inf.Analyse:
     return inf.analyser(modele(), data, avec_carte)
 
 
+@st.cache_resource(show_spinner=False)
+def detecteur():
+    import garde_fous as gf
+    return gf.DetecteurHorsDomaine(modele()) if gf.STATS_OOD.exists() else None
+
+
+@st.cache_data(show_spinner=False, max_entries=256)
+def verifier(data: bytes) -> dict:
+    """Garde-fous avant la prédiction : nombre de fèves (fond clair et uni) et distance au domaine d'entraînement."""
+    import garde_fous as gf
+    img = inf.lire_image(data)
+    d = gf.detecter_feves(img)
+    if gf.image_uniforme(img) or (d.fond_uni and d.n == 0):
+        return {"n": 0, "boites": [], "ood": {"vide": True, "rapport": float("inf")}}
+    det = detecteur()
+    ood = det.evaluer(inf.au_format_modele(img, modele().taille)) if det else None
+    return {"n": d.n, "boites": d.boites, "ood": ood}
+
+
+@st.cache_data(show_spinner=False, max_entries=64)
+def decoupes(data: bytes) -> list[bytes]:
+    """Une image PNG par fève détectée (photo à plusieurs fèves)."""
+    import garde_fous as gf
+    img = inf.lire_image(data)
+    return [gf.en_png(gf.decouper(img, b)) for b in verifier(data)["boites"]]
+
+
 def cle(data: bytes) -> str:
     return hashlib.sha1(data).hexdigest()[:12]
 
@@ -87,13 +114,13 @@ def historique() -> list[dict]:
     return st.session_state.setdefault("historique", [])
 
 
-def ajouter_historique(a: inf.Analyse, c: dict, garder_miniature: bool):
+def ajouter_historique(a: inf.Analyse, c: dict, garder_miniature: bool, domaine: str = ""):
     """Une ligne par classification lancée ; l'identifiant lie la ligne à son image (pas de mélange)."""
     h = historique()
     h.append({
         "n": len(h) + 1, "id": c["cle"], "date": dt.datetime.now().strftime("%d/%m/%Y %H:%M:%S"),
         "fichier": c["nom"], "source": c["source"], "categorie": inf.NOMS[a.classe], "confiance": a.confiance,
         **{f"p{k + 1}": float(p) for k, p in enumerate(a.probas)},
-        "duree_ms": a.duree_ms, "vraie": inf.NOMS[c["vraie"]] if c["vraie"] is not None else "",
+        "duree_ms": a.duree_ms, "vraie": inf.NOMS[c["vraie"]] if c["vraie"] is not None else "", "domaine": domaine,
         "miniature": ui.image_b64(inf.agrandir(a.image, 64)) if garder_miniature else None,
     })

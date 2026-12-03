@@ -7,6 +7,7 @@ import pandas as pd
 import streamlit as st
 
 import etat
+import garde_fous as gf
 import inference as inf
 import rapport
 import ui
@@ -99,11 +100,22 @@ def verifier_et_lancer(m):
                  icon=":material/check_circle:" if deja else ":material/play_arrow:", width="stretch", disabled=deja):
         _, avec_carte, _ = etat.reglages()
         barre = st.progress(0.0, text="Lecture et contrôle de l'image…")
-        barre.progress(0.35, text=f"Prétraitement ({m.taille} × {m.taille} px, normalisation) et inférence…")
-        a = etat.analyser(c["data"], avec_carte)
-        barre.progress(0.85, text="Explication Grad-CAM et contrôles qualité…")
+        v = etat.verifier(c["data"])
+        barre.progress(0.3, text="Garde-fous : nombre de fèves et ressemblance aux photos d'entraînement…")
+        if v["n"] >= 2:  # photo à plusieurs fèves : chacune est découpée et classée séparément
+            for i, d in enumerate(etat.decoupes(c["data"]), 1):
+                barre.progress(0.3 + 0.6 * i / v["n"], text=f"Classification de la fève {i} sur {v['n']}…")
+                a = etat.analyser(d, False)
+                etat.ajouter_historique(a, {"cle": etat.cle(d), "nom": f"{c['nom']} · fève {i}", "vraie": None,
+                                            "source": c["source"]}, s.get("miniatures", False),
+                                        gf.niveau(etat.verifier(d)["ood"])[1])
+        else:
+            barre.progress(0.45, text=f"Prétraitement ({m.taille} × {m.taille} px, normalisation) et inférence…")
+            a = etat.analyser(c["data"], avec_carte)
+            barre.progress(0.85, text="Explication Grad-CAM et contrôles qualité…")
+            if gf.niveau(v["ood"])[0] != "hors":
+                etat.ajouter_historique(a, {**c, "vraie": c["vraie"]}, s.get("miniatures", False), gf.niveau(v["ood"])[1])
         etat.definir_courant(c["data"], c["nom"], c["vraie"], c["source"])
-        etat.ajouter_historique(a, etat.courant(), s.get("miniatures", False))
         barre.progress(1.0, text="Terminé")
         barre.empty()
         st.rerun()
@@ -128,10 +140,79 @@ def une_feve():
                     "<div class='astuce'>📸 <b>Pour une photo maison :</b> une seule fève, centrée, qui remplit environ "
                     "deux tiers du cadre, sur fond blanc et sous une lumière du jour diffuse.</div>")
             return
-        resultat(m, etat.analyser(c["data"], avec_carte), c, seuil, avec_carte, opacite)
+        v = etat.verifier(c["data"])
+        if v["n"] >= 2:
+            resultat_multiple(c, v, seuil)
+            return
+        code, libelle = gf.niveau(v["ood"])
+        if code == "hors":
+            hors_domaine(v["ood"])
+            with st.expander("Afficher quand même la réponse du modèle (non fiable)"):
+                resultat(m, etat.analyser(c["data"], avec_carte), c, seuil, avec_carte, opacite, v["ood"])
+            st.button("Nouvelle analyse", icon=":material/restart_alt:", on_click=nouvelle_analyse)
+            return
+        if code == "eloignee":
+            st.warning("**Image éloignée des photos d'entraînement.** Elle ressemble moins aux fèves du jeu de données "
+                       "que 99,5 % des fèves de test : la catégorie ci-dessous est donnée sous réserve.", icon=":material/warning:")
+        resultat(m, etat.analyser(c["data"], avec_carte), c, seuil, avec_carte, opacite, v["ood"])
 
 
-def resultat(m, a, c, seuil, avec_carte, opacite):
+def hors_domaine(ood: dict):
+    if ood.get("vide"):
+        titre, texte = "Aucune fève détectée", "L'image est uniforme ou ne contient aucun objet distinct du fond."
+    else:
+        titre = "Cette image ne ressemble pas aux fèves du jeu de données"
+        texte = (f"Elle est {fr(ood['rapport'], 2)} fois plus éloignée des photos d'entraînement que le seuil de "
+                 "référence, que seules 0,5 % des fèves de test dépassent (mesure faite sur la représentation interne "
+                 "du réseau). Le modèle ne connaît que "
+                 "trois catégories de fèves : il en choisirait toujours une, même pour une image sans fève. "
+                 "Aucune catégorie n'est donc affichée.")
+    html(f"""<div class="carte" style="border-left:6px solid {ui.ROUGE}"><h4>⛔ {titre}</h4>
+      <div class="sous" style="font-size:.92rem;line-height:1.65">{texte}<br><br>
+      <b>Conseil :</b> photographiez une seule fève de cacao, centrée, sur un fond clair et uni.</div></div>""")
+
+
+def resultat_multiple(c: dict, v: dict, seuil: float):
+    """Photo contenant plusieurs fèves : une carte par fève découpée."""
+    img = inf.lire_image(c["data"])
+    import cv2
+    vue = img.copy()
+    ep = max(2, int(0.006 * max(img.shape[:2])))
+    for i, (x0, y0, x1, y1) in enumerate(v["boites"], 1):
+        cv2.rectangle(vue, (x0, y0), (x1, y1), (201, 138, 18), ep)
+        cv2.putText(vue, str(i), (x0 + ep * 2, y0 + ep * 12), cv2.FONT_HERSHEY_SIMPLEX, ep / 2.2, (201, 138, 18), ep)
+    html(f"""<div class="carte" style="border-left:6px solid {ui.AMBRE}"><h4>🫘 {v['n']} fèves détectées sur la photo</h4>
+      <div class="sous" style="font-size:.9rem">Le modèle a été entraîné sur des photos d'une seule fève : chaque fève est
+      donc découpée avec une marge de fond, puis classée séparément.</div></div>""")
+    st.image(vue, width="stretch")
+    tuiles, lignes = [], []
+    for i, d in enumerate(etat.decoupes(c["data"]), 1):
+        a = etat.analyser(d, False)
+        code, lib = gf.niveau(etat.verifier(d)["ood"])
+        tuiles.append((ui.image_b64(inf.agrandir(a.image, 160)), f"Fève {i} · {inf.NOMS[a.classe].replace('Catégorie ', 'Cat. ')} · "
+                       f"{a.confiance * 100:.0f} %", inf.COULEURS[a.classe], None if code != "hors" else False))
+        lignes.append({"Fève": i, "Catégorie prédite": inf.NOMS[a.classe] if code != "hors" else "—",
+                       "Confiance": a.confiance, "Domaine": lib,
+                       **{f"P({n})": float(p) for n, p in zip(inf.NOMS, a.probas)}})
+    ui.section("Résultat fève par fève", "bordure : couleur de la catégorie prédite")
+    ui.apercu_lot(tuiles)
+    st.dataframe(pd.DataFrame(lignes), hide_index=True, width="stretch", column_config={
+        "Confiance": st.column_config.ProgressColumn("Confiance", format="percent", min_value=0, max_value=1),
+        **{f"P({n})": st.column_config.NumberColumn(format="%.3f") for n in inf.NOMS}})
+    st.caption("Limites : les fèves qui se touchent sont comptées comme une seule ; la détection suppose un fond clair et uni.")
+    choix = st.selectbox("Voir le détail d'une fève (Grad-CAM, couleur, fiche PDF)", [f"Fève {i}" for i in range(1, v["n"] + 1)],
+                         index=None, placeholder="Choisir une fève…")
+    if choix:
+        i = int(choix.split()[1])
+        d = etat.decoupes(c["data"])[i - 1]
+        st.session_state.candidat = {"data": d, "nom": f"{c['nom']} · fève {i}", "vraie": None, "source": c["source"],
+                                     "cle": etat.cle(d), "taille_ko": len(d) / 1024}
+        etat.definir_courant(d, f"{c['nom']} · fève {i}", None, c["source"])
+        st.rerun()
+    st.button("Nouvelle analyse", icon=":material/restart_alt:", on_click=nouvelle_analyse, key="nv_multi")
+
+
+def resultat(m, a, c, seuil, avec_carte, opacite, ood=None):
     k, vraie = a.classe, c["vraie"]
     texte, style = etat.niveau_confiance(a.confiance, seuil)
     pilules = [(("✓ " if style == "ok" else "! ") + texte, style)]
@@ -149,6 +230,7 @@ def resultat(m, a, c, seuil, avec_carte, opacite):
     infos = [("Modèle", "EfficientNet-B0 (M3)"), ("Temps d'inférence", f"{fr(a.duree_ms, 1)} ms"),
              ("Image d'origine", f"{w} × {h} px · {a.format}"),
              ("Après prétraitement", f"{m.taille} × {m.taille} px · RGB normalisé"),
+             ("Domaine", gf.niveau(ood)[1] + (f" (indice {fr(ood['rapport'], 2)})" if ood and not ood.get("vide") else "")),
              ("Identifiant", f"<code>{c['cle']}</code>")]
     with t1:
         html('<div class="carte" style="height:100%"><h4>Informations techniques</h4><table class="metriques">' + "".join(
@@ -170,7 +252,7 @@ def resultat(m, a, c, seuil, avec_carte, opacite):
     b1, b2, b3 = st.columns(3)
     perf = etat.performances()
     f1_test = perf["global"]["macro_f1"] if perf else m.meta.get("macro_f1_test", float("nan"))
-    b1.download_button("Fiche PDF", rapport.fiche_pdf(a, m, c["nom"], vraie, seuil, opacite, f1_test),
+    b1.download_button("Fiche PDF", rapport.fiche_pdf(a, m, c["nom"], vraie, seuil, opacite, f1_test, gf.niveau(ood)[1]),
                        file_name=f"cacaoscan_{c['nom'].rsplit('.', 1)[0]}_{dt.datetime.now():%Y%m%d_%H%M}.pdf",
                        mime="application/pdf", type="primary", icon=":material/picture_as_pdf:", width="stretch")
     b2.button("Analyse visuelle", icon=":material/palette:", width="stretch",
@@ -210,10 +292,16 @@ def plusieurs_feves():
     for i, (nom, data, vraie) in enumerate(entrees):
         try:
             a = etat.analyser(data, False)
+            v = etat.verifier(data)
+            code, lib = gf.niveau(v["ood"])
+            if v["n"] >= 2:
+                code, lib = "multi", f"Plusieurs fèves ({v['n']})"
             vignettes.append(ui.image_b64(inf.agrandir(a.image, 160)))
             lignes.append({"Aperçu": ui.image_b64(inf.agrandir(a.image, 64)), "Fichier": nom,
-                           "Catégorie prédite": inf.NOMS[a.classe], "Confiance": a.confiance,
-                           "Statut": "À vérifier" if (a.confiance < seuil or a.alertes) else "Confiance élevée",
+                           "Catégorie prédite": inf.NOMS[a.classe] if code not in ("hors", "multi") else "—",
+                           "Confiance": a.confiance,
+                           "Statut": ("Hors domaine" if code == "hors" else lib if code == "multi" else
+                                      "À vérifier" if (a.confiance < seuil or a.alertes or code == "eloignee") else "Confiance élevée"),
                            **({"Vraie catégorie": inf.NOMS[vraie], "Correct": "✓" if vraie == a.classe else "✗"}
                               if vraie is not None else {}),
                            **{f"P({n})": float(p) for n, p in zip(inf.NOMS, a.probas)},
@@ -244,8 +332,9 @@ def plusieurs_feves():
             ui.kpi(str(int((df.Statut == "À vérifier").sum())), "à vérifier", f"confiance < {pct(seuil)}")
 
     ui.section("Aperçu du lot", "bordure : couleur de la catégorie prédite" + (" · ✗ : erreur" if "Correct" in df else ""))
-    ui.apercu_lot([(vignettes[i], f'{r["Catégorie prédite"].replace("Catégorie ", "Cat. ")} · {r["Confiance"] * 100:.0f} %',
-                    inf.COULEURS[inf.NOMS.index(r["Catégorie prédite"])],
+    ui.apercu_lot([(vignettes[i], (f'{r["Catégorie prédite"].replace("Catégorie ", "Cat. ")} · {r["Confiance"] * 100:.0f} %'
+                     if r["Catégorie prédite"] in inf.NOMS else r["Statut"]),
+                    inf.COULEURS[inf.NOMS.index(r["Catégorie prédite"])] if r["Catégorie prédite"] in inf.NOMS else "#B9A898",
                     (r["Correct"] == "✓") if "Correct" in df else None) for i, (_, r) in enumerate(df.iterrows())])
     st.write("")
     g1, g2 = st.columns([1, 1.6], gap="large")

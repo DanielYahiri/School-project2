@@ -45,3 +45,6 @@ wandb/
 
 # Fichiers envoyés par Claude dans la conversation (pas du projet)
 Claude outputs/
+
+# Exception : statistiques des garde-fous de l application (≈ 14 Mo), nécessaires en ligne
+!app/assets/ood.npz

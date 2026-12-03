@@ -35,6 +35,14 @@ def afficher():
     m = etat.modele()
     _, _, opacite = etat.reglages()
     a = etat.analyser(c["data"], True)  # Grad-CAM toujours calculé sur cette page
+    import garde_fous as gf
+    v = etat.verifier(c["data"])
+    if v["n"] >= 2:
+        st.info(f"Cette photo contient {v['n']} fèves : choisissez-en une dans la page Classification pour son analyse "
+                "détaillée. L'analyse ci-dessous porte sur l'image entière.", icon=":material/info:")
+    elif gf.niveau(v["ood"])[0] == "hors":
+        st.error("Image hors domaine : elle ne ressemble pas aux fèves du jeu de données. Les visualisations restent "
+                 "affichées à titre pédagogique, mais la catégorie indiquée n'a pas de sens.", icon=":material/block:")
     k = a.classe
     html(f'<div class="carte" style="display:flex;gap:1rem;align-items:center;padding:.8rem 1.1rem">'
          f'<img src="{ui.image_b64(inf.apercu(a.originale, 96))}" style="width:56px;height:56px;border-radius:10px"/>'

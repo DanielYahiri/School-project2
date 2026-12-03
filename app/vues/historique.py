@@ -27,6 +27,8 @@ def afficher():
         return
 
     df = pd.DataFrame(h)
+    if "domaine" not in df:
+        df["domaine"] = ""
     cs = st.columns(4)
     with cs[0]:
         ui.kpi(str(len(df)), "analyses", f"{df.id.nunique()} images distinctes")
@@ -61,10 +63,11 @@ def afficher():
     vue = df.iloc[::-1].rename(columns={"n": "N°", "date": "Date et heure", "fichier": "Fichier", "source": "Source",
                                         "categorie": "Catégorie prédite", "confiance": "Score", "p1": f"P({inf.NOMS[0]})",
                                         "p2": f"P({inf.NOMS[1]})", "p3": f"P({inf.NOMS[2]})",
-                                        "duree_ms": "Inférence (ms)", "vraie": "Vraie catégorie", "miniature": "Image"})
+                                        "duree_ms": "Inférence (ms)", "vraie": "Vraie catégorie", "miniature": "Image",
+                                        "domaine": "Domaine"})
     colonnes = (["Image"] if vue["Image"].notna().any() else []) + [
         "N°", "Date et heure", "Fichier", "Catégorie prédite", "Score", f"P({inf.NOMS[0]})", f"P({inf.NOMS[1]})",
-        f"P({inf.NOMS[2]})", "Inférence (ms)", "Vraie catégorie", "Source"]
+        f"P({inf.NOMS[2]})", "Inférence (ms)", "Domaine", "Vraie catégorie", "Source"]
     st.dataframe(vue[colonnes], hide_index=True, width="stretch",
                  row_height=56 if "Image" in colonnes else None,
                  column_config={

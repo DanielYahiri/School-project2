@@ -37,7 +37,7 @@ def _barre(p: float, couleur: str, largeur: float = 7 * cm) -> Table:
 
 
 def fiche_pdf(a: inf.Analyse, m: inf.Modele, nom_fichier: str, vraie: int | None, seuil: float,
-              opacite: float, f1_test: float) -> bytes:
+              opacite: float, f1_test: float, domaine: str = "") -> bytes:
     buf = io.BytesIO()
     doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=1.8 * cm, rightMargin=1.8 * cm, topMargin=1.2 * cm,
                             bottomMargin=1.2 * cm, title="CacaoScan - fiche de classification", author="CacaoScan")
@@ -105,6 +105,8 @@ def fiche_pdf(a: inf.Analyse, m: inf.Modele, nom_fichier: str, vraie: int | None
              ["Temps d'inférence", f"{fr(a.duree_ms, 1)} ms (réseau seul)"],
              ["Image d'origine", f"{w} × {h} px · format {a.format}"],
              ["Image après prétraitement", f"{m.taille} × {m.taille} px, RGB, normalisation ImageNet"]]
+    if domaine:
+        infos.append(["Vérification du domaine", domaine])
     story.append(Paragraph("Informations techniques", h2))
     tt = Table([[Paragraph(f"<b>{x}</b>", txt), Paragraph(y, txt)] for x, y in infos], colWidths=[4.6 * cm, doc.width - 4.6 * cm])
     tt.setStyle(TableStyle([("LINEBELOW", (0, 0), (-1, -1), 0.5, TRAIT), ("TOPPADDING", (0, 0), (-1, -1), 4),

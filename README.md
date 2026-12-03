@@ -152,6 +152,11 @@ L'application s'ouvre sur `http://localhost:8501`. Streamlit 1.50 ou plus récen
 | **Historique** | Analyses de la session (date, fichier, catégorie, 3 scores, temps d'inférence), comparaison graphique, export CSV |
 | **À propos** | Contexte, méthode, performances détaillées (matrice de confusion, ROC, effet du seuil, comparaison des modèles, galerie des erreurs), limites |
 
+Garde-fous, appliqués avant la prédiction (`app/garde_fous.py`) :
+- **plusieurs fèves sur une photo** : sur un fond clair et uni, les fèves sont repérées, découpées avec une marge de fond et classées une par une ;
+- **image sans rapport avec une fève** : la représentation interne du réseau est comparée à celle des 3 519 images d'entraînement (distance de Mahalanobis et 10 plus proches voisins). Seuils fixés pour que 99,5 % des fèves de test passent chaque mesure. Au-delà, l'image est signalée « éloignée » ; nettement au-delà (× 1,3), elle est déclarée « hors domaine » et aucune catégorie n'est affichée ;
+- **image vide ou uniforme** : refusée.
+
 Choix de rigueur :
 - les scores sont présentés comme la confiance du réseau, pas comme des certitudes ; le repère « confiance élevée » est une convention d'affichage réglable, pas une validation ;
 - HSV et LAB sont affichés pour l'analyse uniquement : le modèle ne reçoit que l'image RGB ;
@@ -169,7 +174,8 @@ app/
   rapport.py      fiche de classification PDF (ReportLab)
   etat.py         cache des ressources, historique et état partagé entre les pages
   ui.py           identité visuelle et composants
-  precalcul.py    performances sur le test -> assets/performances.json
+  garde_fous.py   détection de plusieurs fèves et des images hors domaine
+  precalcul.py    performances sur le test et statistiques des garde-fous -> assets/
   assets/         bannière, illustration, performances pré-calculées
 tests/            tests automatiques de l'application
 .streamlit/       thème de l'application
@@ -183,11 +189,12 @@ Si le modèle change, régénérer les performances : `python app/precalcul.py`.
 python -m pytest tests -v
 ```
 
-12 tests, tous réussis :
+18 tests, tous réussis :
 - **fidélité** : image identique à celle de `src.data.load_images` ; probabilités identiques à `src.dl.predict` sur les 880 images de test (écart < 10⁻⁴) ; macro-F1 retrouvée (0,952) ;
 - **fiabilité** : probabilités de somme 1, associées à la bonne classe ; poids inchangés après Grad-CAM ;
 - **formats** : JPG et PNG donnent le même résultat ; PNG transparent et grande image rectangulaire acceptés ; fichier corrompu, GIF et image trop petite refusés avec un message clair ;
-- **exports** : fiche PDF valide ; identifiant d'historique propre à chaque image.
+- **exports** : fiche PDF valide ; identifiant d'historique propre à chaque image ;
+- **garde-fous** : aucune des 880 fèves de test vue comme plusieurs fèves ni déclarée hors domaine (≈ 1 % signalées « éloignées ») ; photos de 2, 3 et 4 fèves correctement comptées ; images sans fève (bannière, bruit, image uniforme) rejetées.
 
 L'affichage a aussi été vérifié sur écran large (1 440 px) et sur mobile (400 px).
 
@@ -196,6 +203,7 @@ L'affichage a aussi été vérifié sur écran large (1 440 px) et sur mobile (4
 - Le modèle a appris sur des photos de 60 × 60 px, sur fond blanc bleuté : une photo prise autrement peut être mal classée (les contrôles qualité le signalent, sans pouvoir le corriger).
 - La caméra du navigateur ne fonctionne qu'en local (`localhost`) ou en HTTPS.
 - Le temps d'inférence affiché dépend de la machine (processeur ou GPU).
+- Garde-fous : des fèves qui se touchent sont comptées comme une seule, la détection de plusieurs fèves suppose un fond clair et uni, et une image intermédiaire (par exemple un objet brun sur fond clair) peut passer avec le seul avertissement « éloignée ».
 
 ## Structure
 

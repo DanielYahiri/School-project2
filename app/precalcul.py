@@ -82,5 +82,22 @@ def main():
     print(f"macro-F1 {g['macro_f1']:.4f} · accuracy {g['accuracy']:.4f} · {len(erreurs)} erreurs -> {SORTIE}")
 
 
+
+
+def precalculer_hors_domaine():
+    """Statistiques du détecteur hors domaine (assets/ood.npz), à partir des images d'entraînement."""
+    import pandas as pd
+    import garde_fous as gf
+    m = inf.charger_modele()
+    s = pd.read_csv(inf.SPLIT_CSV)
+    charge = lambda df: [inf.au_format_modele(inf.lire_image(inf.lire_exemple(p)), m.taille) for p in df.path]
+    tr, te = s[s.split == "train"], s[s.split == "test"]
+    st = gf.calibrer(m, charge(tr), charge(te), te.label.to_numpy(), tr.label.to_numpy())
+    np.savez_compressed(gf.STATS_OOD, **{k: v for k, v in st.items() if k != "rejet_test"})
+    print(f"seuils : Mahalanobis {st['seuil_maha']:.2f}, kNN {st['seuil_knn']:.4f} ; "
+          f"fèves de test rejetées : {st['rejet_test'] * 100:.2f} %")
+
+
 if __name__ == "__main__":
     main()
+    precalculer_hors_domaine()

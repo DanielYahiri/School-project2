@@ -42,3 +42,6 @@ wandb/
 
 # Exception : le modèle final (≈ 16 Mo) est versionné pour que l'application fonctionne une fois déployée
 !models/modele_final.pt
+
+# Fichiers envoyés par Claude dans la conversation (pas du projet)
+Claude outputs/

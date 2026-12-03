@@ -38,7 +38,7 @@ def afficher():
     k = a.classe
     html(f'<div class="carte" style="display:flex;gap:1rem;align-items:center;padding:.8rem 1.1rem">'
          f'<img src="{ui.image_b64(inf.apercu(a.originale, 96))}" style="width:56px;height:56px;border-radius:10px"/>'
-         f'<div><b>{c["nom"]}</b><div class="sous">Catégorie prédite : <b style="color:{inf.COULEURS[k]}">'
+         f'<div class="nomfichier"><b>{c["nom"]}</b><div class="sous">Catégorie prédite : <b style="color:{inf.COULEURS[k]}">'
          f'{inf.NOMS[k]}</b> · score {fr(100 * a.confiance, 1)} % · source : {c["source"]}</div></div></div>')
 
     # ------------------------------------------------ prétraitement réel

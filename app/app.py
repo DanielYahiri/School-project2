@@ -57,14 +57,26 @@ with st.sidebar:
               help="Carte des régions de l'image qui contribuent le plus à la prédiction.")
     st.slider("Opacité de la carte", 0.2, 0.8, 0.45, 0.05, key="opacite")
     st.divider()
+    avatars = "".join(f'<div class="mini-auteur"><img src="{ui.photo(f)}"/><span>{n}</span></div>' for f, n, _ in ui.AUTEURS)
     html(f"""<div style="background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);border-radius:14px;
       padding:.8rem .95rem;font-size:.8rem;line-height:1.7">
       <div style="font-size:.7rem;letter-spacing:.12em;text-transform:uppercase;opacity:.7">Modèle en service</div>
       <b style="font-size:.95rem">EfficientNet-B0 · M3</b><br>
       {fr(m.meta['parametres'] / 1e6, 1)} M de paramètres · {m.taille} × {m.taille} px<br>
       macro-F1 test <b>{fr(m.meta.get('macro_f1_test', float('nan')))}</b> · graine {m.meta.get('graine', '—')}</div>
-      <div style="font-size:.76rem;opacity:.75;line-height:1.6;margin-top:1rem">ASSAMOI Amoin Armida Yassine<br>
-      YAHIRI Boh Daniel<br>Encadrant : Dr Ayikpa<br>Master 2 DSIA · UFHB</div>""")
+      <div style="font-size:.78rem;opacity:.85;line-height:1.5;margin-top:1rem">{avatars}
+      <div style="margin-top:.5rem;opacity:.85">Encadrant : Dr Ayikpa<br>Master 2 DSIA · UFHB</div></div>""")
+
+# ---------------------------------------------------------------- navigation en haut de page (visible sur tous les écrans)
+COURTS = {"Accueil": "Accueil", "Classification": "Classifier", "Analyse des images": "Analyser",
+          "Historique": "Historique", "À propos": "À propos"}
+page = st.session_state.page
+with st.container(key="navbar"):
+    choix = st.segmented_control("Navigation", etat.PAGES, default=page, key=f"navh_{page}",
+                                 format_func=lambda p: f"{etat.ICONES[p]} {COURTS[p]}", label_visibility="collapsed")
+if choix and choix != page:
+    st.session_state.page = choix
+    st.rerun()
 
 # ---------------------------------------------------------------- routage
 {"Accueil": accueil, "Classification": classification, "Analyse des images": analyse_images,

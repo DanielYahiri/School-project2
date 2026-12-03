@@ -12,14 +12,16 @@ from ui import fr, html, pct
 
 def afficher():
     ui.entete("À propos du projet", "Contexte, méthode, performances mesurées et limites de CacaoScan.", "ℹ️")
-    t1, t2, t3 = st.tabs([":material/school: Le projet", ":material/monitoring: Performances du modèle",
-                          ":material/report: Limites et usage"])
+    t1, t2, t3, t4 = st.tabs([":material/school: Le projet", ":material/monitoring: Performances",
+                              ":material/report: Limites", ":material/group: Les auteurs"])
     with t1:
         projet()
     with t2:
         performances()
     with t3:
         limites()
+    with t4:
+        ui.cartes_auteurs()
 
 
 def projet():

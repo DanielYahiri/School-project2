@@ -53,7 +53,7 @@ def styles():
 .stApp, .stApp p, .stApp li, .stApp label, .stApp button, .stApp input {{font-family: 'Inter', system-ui, sans-serif;}}
 .stApp [data-testid="stIconMaterial"], .stApp span[translate="no"] {{font-family: 'Material Symbols Rounded' !important;}}
 h1, h2, h3, .titre-serif {{font-family: 'Fraunces', Georgia, serif !important; letter-spacing: -.01em;}}
-.block-container {{padding-top: 1.2rem; padding-bottom: 3rem; max-width: 1320px;}}
+.block-container {{padding-top: 3.4rem; padding-bottom: 3rem; max-width: 1320px;}}
 [data-testid="stHeader"] {{background: transparent;}}
 [data-testid="stSidebar"] {{background: linear-gradient(180deg, #2B1A10 0%, #4A2614 100%);}}
 [data-testid="stSidebar"] * {{color: #F3E9DF;}}
@@ -188,6 +188,64 @@ table.metriques td {{padding: .65rem .3rem; border-bottom: 1px solid #F4EDE5; co
 .defil-aide {{display: none; font-size: .78rem; color: {GRIS}; text-align: right; margin-top: -.4rem;}}
 @media (max-width: 900px) {{ .defil-aide {{display: block;}} }}
 
+/* bulles d'aide des graphiques : jamais au-dessus du menu, et masquées sur écran tactile (elles y restaient affichées) */
+#vg-tooltip-element {{z-index: 50 !important;}}
+@media (hover: none) {{ #vg-tooltip-element {{display: none !important;}} }}
+
+/* noms de fichiers longs : retour à la ligne au lieu de déborder */
+.nomfichier {{overflow-wrap: anywhere; word-break: break-word; min-width: 0;}}
+
+/* bouton d'ouverture du menu latéral : trois barres + « Menu » */
+[data-testid="stExpandSidebarButton"] {{background: {CACAO} !important; border-radius: 10px !important; padding: .3rem .75rem !important;
+  height: auto !important; width: auto !important;}}
+[data-testid="stExpandSidebarButton"] span {{display: none !important;}}
+[data-testid="stExpandSidebarButton"]::before {{content: "☰  Menu"; color: white; font-weight: 600; font-size: .88rem; white-space: pre;
+  font-family: Inter, sans-serif;}}
+
+/* barre de navigation en haut de page */
+.st-key-navbar {{margin-bottom: .4rem;}}
+.st-key-navbar [data-testid="stButtonGroup"] {{width: 100%;}}
+.st-key-navbar [data-testid="stButtonGroup"] > div {{flex-wrap: nowrap !important; overflow-x: auto; scrollbar-width: none; gap: .25rem;}}
+.st-key-navbar [data-testid="stButtonGroup"] > div::-webkit-scrollbar {{display: none;}}
+.st-key-navbar button {{white-space: nowrap; flex-shrink: 0; border-radius: 10px !important;}}
+
+/* onglets internes : défilement horizontal sur petit écran au lieu de passer à la ligne */
+.stTabs [role="tablist"] {{overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none;}}
+.stTabs [role="tablist"]::-webkit-scrollbar {{display: none;}}
+.stTabs [data-testid="stTab"] {{flex-shrink: 0; white-space: nowrap;}}
+@media (max-width: 640px) {{
+  .stTabs [role="tablist"] {{width: 100%;}}
+  .stTabs [data-testid="stTab"] {{padding: .5rem .75rem;}}
+  .block-container {{padding-left: .9rem; padding-right: .9rem;}}
+  .hero h1 {{font-size: 1.7rem !important;}} .hero-compact h1 {{font-size: 1.45rem !important;}}
+  .hero-kpi {{min-width: 0; flex: 1 1 40%;}}
+  .resultat {{padding: 1.1rem; flex-wrap: wrap;}} .resultat .classe {{font-size: 1.7rem; white-space: normal;}}
+  .resultat > div {{flex: 1 1 55% !important; min-width: 0;}}
+  .resultat > .probas-carte {{flex: 1 1 100% !important; min-width: 0;}}
+  .kpi {{padding: .7rem .9rem;}} .kpi .v {{font-size: 1.5rem;}}
+}}
+
+/* aperçu d'un lot */
+.lot {{display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: .6rem;}}
+.lot .t {{background: white; border-radius: 12px; padding: .35rem; border: 1px solid #EEE4D9; position: relative;}}
+.lot img {{width: 100%; aspect-ratio: 1; border-radius: 8px; image-rendering: pixelated; display: block; border-bottom: 4px solid;}}
+.lot .c {{font-size: .72rem; color: {ENCRE}; margin-top: .3rem; text-align: center; white-space: nowrap;}}
+.lot .x {{position: absolute; top: .2rem; right: .2rem; background: {ROUGE}; color: white; border-radius: 99px; font-size: .65rem;
+  font-weight: 700; padding: .05rem .4rem;}}
+
+/* auteurs */
+.auteurs {{display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem;}}
+.auteur {{background: white; border: 1px solid #EEE4D9; border-radius: 20px; padding: 1.4rem; text-align: center;
+  box-shadow: 0 8px 22px -16px rgba(43,26,16,.35);}}
+.auteur img, .auteur .ini {{width: 120px; height: 120px; border-radius: 50%; object-fit: cover; border: 4px solid {CREME};
+  box-shadow: 0 0 0 2px #E8B66A; margin-bottom: .8rem;}}
+.auteur .ini {{display: inline-grid; place-items: center; background: {CACAO}; color: #FFE7C2; font-family: 'Fraunces', serif;
+  font-size: 2.2rem; font-weight: 700;}}
+.auteur b {{display: block; color: {ENCRE}; font-size: 1.02rem;}}
+.auteur .r {{color: {GRIS}; font-size: .85rem; margin-top: .25rem; line-height: 1.5;}}
+.mini-auteur {{display: flex; align-items: center; gap: .55rem; margin: .35rem 0;}}
+.mini-auteur img {{width: 30px; height: 30px; border-radius: 50%; object-fit: cover; border: 1.5px solid #E8B66A;}}
+
 /* état vide */
 .vide {{display: grid; grid-template-columns: 1fr 1.25fr; gap: 0; border-radius: 20px; overflow: hidden;
   border: 1px solid #EEE4D9; background: white; min-height: 420px;}}
@@ -298,6 +356,29 @@ def defilement(cases: list[tuple[np.ndarray, str, str]], largeur: int = 220) -> 
         f'{f"<div class=sous style=margin-top:.35rem;font-size:.84rem>{txt}</div>" if txt else ""}</div>'
         for img, leg, txt in cases)
     return f'<div class="defil">{html_cases}</div><div class="defil-aide">Faites défiler horizontalement →</div>'
+
+
+AUTEURS = [("auteur_armida.jpg", "ASSAMOI Amoin Armida Yassine", "Étudiante en Master 2 Data Science et IA"),
+           ("auteur_daniel.jpg", "YAHIRI Boh Daniel", "Étudiant en Master 2 Data Science et IA")]
+
+
+def photo(nom: str) -> str:
+    return f"data:image/jpeg;base64,{fichier_b64(nom)}"
+
+
+def cartes_auteurs():
+    cartes = "".join(f'<div class="auteur"><img src="{photo(f)}"/><b>{n}</b><div class="r">{r}<br>UFR Mathématiques et '
+                     f'Informatique, UFHB</div></div>' for f, n, r in AUTEURS)
+    cartes += ('<div class="auteur"><div class="ini">KA</div><b>Dr AYIKPA Kacoutchy Jean</b>'
+               '<div class="r">Encadrant du projet<br>Cours de Deep Learning, Master 2 DSIA</div></div>')
+    html(f'<div class="auteurs">{cartes}</div>')
+
+
+def apercu_lot(tuiles: list[tuple[str, str, str, bool | None]]):
+    """tuiles : (image en data URI, légende, couleur de la catégorie prédite, correct ou None si inconnu)."""
+    html('<div class="lot">' + "".join(
+        f'<div class="t"><img src="{img}" style="border-color:{c};width:100%;height:auto;max-width:none"/>{"<span class=x>✗</span>" if ok is False else ""}'
+        f'<div class="c">{leg}</div></div>' for img, leg, c, ok in tuiles) + "</div>")
 
 
 def pied():

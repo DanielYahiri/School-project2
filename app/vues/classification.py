@@ -92,7 +92,7 @@ def verifier_et_lancer(m):
     html(f"""<div class="carte"><h4>2 · Vérifier l'image</h4>
       <div style="display:flex;gap:1rem;align-items:center">
         <img src="{ui.image_b64(inf.apercu(img, 120))}" style="width:96px;height:96px;border-radius:12px;image-rendering:pixelated"/>
-        <div class="sous" style="line-height:1.75"><b style="color:{ui.ENCRE}">{c['nom']}</b><br>
+        <div class="sous nomfichier" style="line-height:1.75"><b style="color:{ui.ENCRE}">{c['nom']}</b><br>
           {inf.format_image(c['data'])} · {w} × {h} px · {fr(c['taille_ko'], 1)} Ko<br>source : {c['source']}</div></div></div>""")
     deja = s.get("courant", {}).get("cle") == c["cle"]
     if st.button("Classification effectuée" if deja else "Lancer la classification", type="primary",
@@ -205,11 +205,12 @@ def plusieurs_feves():
                 "les fèves à vérifier et un tableau exportable.")
         return
 
-    lignes, illisibles = [], []
+    lignes, illisibles, vignettes = [], [], []
     barre = st.progress(0.0, text="Analyse des images…")
     for i, (nom, data, vraie) in enumerate(entrees):
         try:
             a = etat.analyser(data, False)
+            vignettes.append(ui.image_b64(inf.agrandir(a.image, 160)))
             lignes.append({"Aperçu": ui.image_b64(inf.agrandir(a.image, 64)), "Fichier": nom,
                            "Catégorie prédite": inf.NOMS[a.classe], "Confiance": a.confiance,
                            "Statut": "À vérifier" if (a.confiance < seuil or a.alertes) else "Confiance élevée",
@@ -242,6 +243,10 @@ def plusieurs_feves():
         else:
             ui.kpi(str(int((df.Statut == "À vérifier").sum())), "à vérifier", f"confiance < {pct(seuil)}")
 
+    ui.section("Aperçu du lot", "bordure : couleur de la catégorie prédite" + (" · ✗ : erreur" if "Correct" in df else ""))
+    ui.apercu_lot([(vignettes[i], f'{r["Catégorie prédite"].replace("Catégorie ", "Cat. ")} · {r["Confiance"] * 100:.0f} %',
+                    inf.COULEURS[inf.NOMS.index(r["Catégorie prédite"])],
+                    (r["Correct"] == "✓") if "Correct" in df else None) for i, (_, r) in enumerate(df.iterrows())])
     st.write("")
     g1, g2 = st.columns([1, 1.6], gap="large")
     with g1:

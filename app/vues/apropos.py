@@ -27,7 +27,7 @@ def afficher():
 def projet():
     html("""<div class="carte"><h4>Contexte et objectif</h4><div class="sous" style="font-size:.92rem;line-height:1.7">
       La qualité marchande du cacao s'apprécie notamment par l'examen visuel des fèves, en particulier lors de l'épreuve à la coupe.
-      Ce projet de Master 2 (Deep Learning, Université Félix Houphouët-Boigny) étudie la <b>classification automatique
+      Ce projet de Master 2 (cours de Deep Learning) étudie la <b>classification automatique
       de photos de fèves en trois catégories</b>, celles définies dans le jeu de données, en comparant des approches
       d'apprentissage classique sur caractéristiques de couleur et de texture et des réseaux de neurones profonds.</div></div>""")
     etapes = [("Données", "4 470 photos de 60 × 60 px ; 4 399 conservées, 1 540 fèves identifiées."),

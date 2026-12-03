@@ -270,7 +270,6 @@ body:has([data-testid="stStatusWidget"]) .stApp::after {{content: ""; position: 
 
 .stButton > button, .stDownloadButton > button {{border-radius: 10px; font-weight: 600;}}
 [data-testid="stFileUploaderDropzone"] {{border-radius: 14px; border: 1.5px dashed #D9C7B5; background: {CREME};}}
-.pied {{text-align: center; color: {GRIS}; font-size: .8rem; margin-top: 2.5rem; padding-top: 1rem; border-top: 1px solid #EEE4D9;}}
 </style>
 """)
 
@@ -381,8 +380,7 @@ def photo(nom: str) -> str:
 
 
 def cartes_auteurs():
-    cartes = "".join(f'<div class="auteur"><img src="{photo(f)}"/><b>{n}</b><div class="r">{r}<br>UFR Mathématiques et '
-                     f'Informatique, UFHB</div></div>' for f, n, r in AUTEURS)
+    cartes = "".join(f'<div class="auteur"><img src="{photo(f)}"/><b>{n}</b><div class="r">{r}</div></div>' for f, n, r in AUTEURS)
     cartes += ('<div class="auteur"><div class="ini">KA</div><b>Dr AYIKPA Kacoutchy Jean</b>'
                '<div class="r">Encadrant du projet<br>Cours de Deep Learning, Master 2 DSIA</div></div>')
     html(f'<div class="auteurs">{cartes}</div>')
@@ -393,9 +391,3 @@ def apercu_lot(tuiles: list[tuple[str, str, str, bool | None]]):
     html('<div class="lot">' + "".join(
         f'<div class="t"><img src="{img}" style="border-color:{c};width:100%;height:auto;max-width:none"/>{"<span class=x>✗</span>" if ok is False else ""}'
         f'<div class="c">{leg}</div></div>' for img, leg, c, ok in tuiles) + "</div>")
-
-
-def pied():
-    html('<div class="pied">Projet 2 · Deep Learning · Master 2 Data Science et Intelligence Artificielle · '
-         'Université Félix Houphouët-Boigny<br>ASSAMOI Amoin Armida Yassine · YAHIRI Boh Daniel · '
-         'sous la direction du Dr Ayikpa</div>')

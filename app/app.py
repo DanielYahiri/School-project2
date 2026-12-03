@@ -78,7 +78,7 @@ with st.sidebar:
       {fr(m.meta['parametres'] / 1e6, 1)} M de paramètres · {m.taille} × {m.taille} px<br>
       macro-F1 test <b>{fr(m.meta.get('macro_f1_test', float('nan')))}</b> · graine {m.meta.get('graine', '—')}</div>
       <div style="font-size:.78rem;opacity:.85;line-height:1.5;margin-top:1rem">{avatars}
-      <div style="margin-top:.5rem;opacity:.85">Encadrant : Dr Ayikpa<br>Master 2 DSIA · UFHB</div></div>""")
+      <div style="margin-top:.5rem;opacity:.85">Encadrant : Dr Ayikpa</div></div>""")
 
 # ---------------------------------------------------------------- sur téléphone, le menu se referme après un choix
 if st.session_state.pop("fermer_menu", False):
@@ -92,4 +92,3 @@ if st.session_state.pop("fermer_menu", False):
 
 # ---------------------------------------------------------------- routage
 nav.run()
-ui.pied()

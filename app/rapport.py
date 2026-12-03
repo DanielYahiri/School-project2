@@ -122,7 +122,7 @@ def fiche_pdf(a: inf.Analyse, m: inf.Modele, nom_fichier: str, vraie: int | None
         "ni une expertise professionnelle de la qualité du cacao, ni l'épreuve officielle à la coupe. Les catégories ne sont "
         "pas assimilées à des niveaux de fermentation. Grad-CAM localise les régions qui contribuent à la prédiction ; ce "
         "n'est pas une preuve du raisonnement interne du réseau.", petit), Spacer(1, 6),
-        Paragraph("Projet 2 · Deep Learning · Master 2 DSIA · Université Félix Houphouët-Boigny · "
+        Paragraph("Projet 2 · Deep Learning · Master 2 DSIA · "
                   "ASSAMOI Amoin Armida Yassine et YAHIRI Boh Daniel", petit)]
     doc.build(story)
     return buf.getvalue()

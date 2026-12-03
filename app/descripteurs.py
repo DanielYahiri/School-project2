@@ -31,9 +31,15 @@ def en_couleurs(a: np.ndarray, cmap: str, lo: float | None = None, hi: float | N
     return rgb
 
 
-def decomposition(img: np.ndarray) -> list[tuple[str, np.ndarray]]:
+# canaux qui apportent une information distincte ; G, B, V et L* répètent presque R (la clarté)
+CANAUX_DISTINCTS = ("R", "H · teinte", "S · saturation", "a* · vert → rouge", "b* · bleu → jaune")
+
+
+def decomposition(img: np.ndarray, tous: bool = False) -> list[tuple[str, np.ndarray]]:
     vues = [("Image", img)]
     for sp, ch, titre, cmap, (lo, hi) in PANNEAUX:
+        if not tous and titre not in CANAUX_DISTINCTS:
+            continue
         vues.append((titre, en_couleurs(to_physical(convert(img, sp), sp)[..., ch], cmap, lo, hi)))
     return vues
 

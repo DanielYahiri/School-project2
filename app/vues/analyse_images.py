@@ -40,7 +40,7 @@ def afficher():
     if v["n"] >= 2:
         st.info(f"Cette photo contient {v['n']} fèves : choisissez-en une dans la page Classification pour son analyse "
                 "détaillée. L'analyse ci-dessous porte sur l'image entière.", icon=":material/info:")
-    elif gf.niveau(v["ood"])[0] == "hors":
+    elif gf.verdict(v)[0] == "hors":
         st.error("Image hors domaine : elle ne ressemble pas aux fèves du jeu de données. Les visualisations restent "
                  "affichées à titre pédagogique, mais la catégorie indiquée n'a pas de sens.", icon=":material/block:")
     k = a.classe
@@ -74,11 +74,11 @@ def afficher():
                "canaux rouge, vert et bleu de l'écran.")
 
     # ------------------------------------------------ décomposition canal par canal
-    ui.section("3 · Décomposition dans les espaces de couleur", "les neuf canaux, comme au notebook 02")
-    html(ui.defilement([(img, f"<b>{t}</b>", "") for t, img in etat.decomposition(c["data"])], largeur=130))
-    st.caption("Palettes du notebook 02 : niveaux de gris pour R, G, B, S, V et L* (clair = valeur élevée), cercle des "
-               "teintes pour H, vert → rouge pour a*, bleu → jaune pour b*. La catégorie 3 se distingue par sa clarté "
-               "(L*, V) ; les catégories 1 et 2 surtout par la teinte (H) et b*.")
+    ui.section("3 · Décomposition dans les espaces de couleur", "les canaux qui apportent une information distincte")
+    html(ui.defilement([(img, f"<b>{t}</b>", "") for t, img in etat.decomposition(c["data"])], largeur=150))
+    st.caption("Palettes du notebook 02 : niveaux de gris pour R et S (clair = valeur élevée), cercle des teintes pour H, "
+               "vert → rouge pour a*, bleu → jaune pour b*. G, B, V et L* ne sont pas répétés : ils mesurent tous, comme R, "
+               "la clarté de la fève. R (clarté) sépare surtout la catégorie 3 ; H et b* séparent les catégories 1 et 2.")
 
     # ------------------------------------------------ descripteurs de texture
     ui.section("4 · Descripteurs de texture", "calculés sur la clarté L*, comme au notebook 03")

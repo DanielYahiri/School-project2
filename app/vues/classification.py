@@ -108,13 +108,13 @@ def verifier_et_lancer(m):
                 a = etat.analyser(d, False)
                 etat.ajouter_historique(a, {"cle": etat.cle(d), "nom": f"{c['nom']} · fève {i}", "vraie": None,
                                             "source": c["source"]}, s.get("miniatures", False),
-                                        gf.niveau(etat.verifier(d)["ood"])[1])
+                                        gf.verdict(etat.verifier(d))[1])
         else:
             barre.progress(0.45, text=f"Prétraitement ({m.taille} × {m.taille} px, normalisation) et inférence…")
             a = etat.analyser(c["data"], avec_carte)
             barre.progress(0.85, text="Explication Grad-CAM et contrôles qualité…")
-            if gf.niveau(v["ood"])[0] != "hors":
-                etat.ajouter_historique(a, {**c, "vraie": c["vraie"]}, s.get("miniatures", False), gf.niveau(v["ood"])[1])
+            if gf.verdict(v)[0] != "hors":
+                etat.ajouter_historique(a, {**c, "vraie": c["vraie"]}, s.get("miniatures", False), gf.verdict(v)[1])
         etat.definir_courant(c["data"], c["nom"], c["vraie"], c["source"])
         barre.progress(1.0, text="Terminé")
         barre.empty()
@@ -144,22 +144,28 @@ def une_feve():
         if v["n"] >= 2:
             resultat_multiple(c, v, seuil)
             return
-        code, libelle = gf.niveau(v["ood"])
+        code, libelle = gf.verdict(v)
         if code == "hors":
-            hors_domaine(v["ood"])
+            hors_domaine(v["ood"], libelle)
             with st.expander("Afficher quand même la réponse du modèle (non fiable)"):
-                resultat(m, etat.analyser(c["data"], avec_carte), c, seuil, avec_carte, opacite, v["ood"])
+                resultat(m, etat.analyser(c["data"], avec_carte), c, seuil, avec_carte, opacite, v)
             st.button("Nouvelle analyse", icon=":material/restart_alt:", on_click=nouvelle_analyse)
             return
         if code == "eloignee":
             st.warning("**Image éloignée des photos d'entraînement.** Elle ressemble moins aux fèves du jeu de données "
                        "que 99,5 % des fèves de test : la catégorie ci-dessous est donnée sous réserve.", icon=":material/warning:")
-        resultat(m, etat.analyser(c["data"], avec_carte), c, seuil, avec_carte, opacite, v["ood"])
+        resultat(m, etat.analyser(c["data"], avec_carte), c, seuil, avec_carte, opacite, v)
 
 
-def hors_domaine(ood: dict):
+def hors_domaine(ood: dict, libelle: str = ""):
     if ood.get("vide"):
         titre, texte = "Aucune fève détectée", "L'image est uniforme ou ne contient aucun objet distinct du fond."
+    elif libelle.startswith("Pas une fève"):
+        titre = "Cette image ne montre pas une fève isolée sur un fond clair"
+        texte = ("Elle s'écarte des photos d'entraînement et ne contient pas d'objet unique et compact se détachant "
+                 "d'un fond clair (texte, capture d'écran, scène, fond sombre…). Le modèle ne connaît que trois "
+                 "catégories de fèves : il en choisirait toujours une, même pour une image sans fève. "
+                 "Aucune catégorie n'est donc affichée.")
     else:
         titre = "Cette image ne ressemble pas aux fèves du jeu de données"
         texte = (f"Elle est {fr(ood['rapport'], 2)} fois plus éloignée des photos d'entraînement que le seuil de "
@@ -188,7 +194,7 @@ def resultat_multiple(c: dict, v: dict, seuil: float):
     tuiles, lignes = [], []
     for i, d in enumerate(etat.decoupes(c["data"]), 1):
         a = etat.analyser(d, False)
-        code, lib = gf.niveau(etat.verifier(d)["ood"])
+        code, lib = gf.verdict(etat.verifier(d))
         tuiles.append((ui.image_b64(inf.agrandir(a.image, 160)), f"Fève {i} · {inf.NOMS[a.classe].replace('Catégorie ', 'Cat. ')} · "
                        f"{a.confiance * 100:.0f} %", inf.COULEURS[a.classe], None if code != "hors" else False))
         lignes.append({"Fève": i, "Catégorie prédite": inf.NOMS[a.classe] if code != "hors" else "—",
@@ -212,7 +218,8 @@ def resultat_multiple(c: dict, v: dict, seuil: float):
     st.button("Nouvelle analyse", icon=":material/restart_alt:", on_click=nouvelle_analyse, key="nv_multi")
 
 
-def resultat(m, a, c, seuil, avec_carte, opacite, ood=None):
+def resultat(m, a, c, seuil, avec_carte, opacite, v=None):
+    ood = v["ood"] if v else None
     k, vraie = a.classe, c["vraie"]
     texte, style = etat.niveau_confiance(a.confiance, seuil)
     pilules = [(("✓ " if style == "ok" else "! ") + texte, style)]
@@ -230,7 +237,7 @@ def resultat(m, a, c, seuil, avec_carte, opacite, ood=None):
     infos = [("Modèle", "EfficientNet-B0 (M3)"), ("Temps d'inférence", f"{fr(a.duree_ms, 1)} ms"),
              ("Image d'origine", f"{w} × {h} px · {a.format}"),
              ("Après prétraitement", f"{m.taille} × {m.taille} px · RGB normalisé"),
-             ("Domaine", gf.niveau(ood)[1] + (f" (indice {fr(ood['rapport'], 2)})" if ood and not ood.get("vide") else "")),
+             ("Domaine", (gf.verdict(v)[1] if v else "Non vérifié") + (f" (indice {fr(ood['rapport'], 2)})" if ood and not ood.get("vide") else "")),
              ("Identifiant", f"<code>{c['cle']}</code>")]
     with t1:
         html('<div class="carte" style="height:100%"><h4>Informations techniques</h4><table class="metriques">' + "".join(
@@ -252,7 +259,7 @@ def resultat(m, a, c, seuil, avec_carte, opacite, ood=None):
     b1, b2, b3 = st.columns(3)
     perf = etat.performances()
     f1_test = perf["global"]["macro_f1"] if perf else m.meta.get("macro_f1_test", float("nan"))
-    b1.download_button("Fiche PDF", rapport.fiche_pdf(a, m, c["nom"], vraie, seuil, opacite, f1_test, gf.niveau(ood)[1]),
+    b1.download_button("Fiche PDF", rapport.fiche_pdf(a, m, c["nom"], vraie, seuil, opacite, f1_test, gf.verdict(v)[1] if v else ""),
                        file_name=f"cacaoscan_{c['nom'].rsplit('.', 1)[0]}_{dt.datetime.now():%Y%m%d_%H%M}.pdf",
                        mime="application/pdf", type="primary", icon=":material/picture_as_pdf:", width="stretch")
     b2.button("Analyse visuelle", icon=":material/palette:", width="stretch",
@@ -293,7 +300,7 @@ def plusieurs_feves():
         try:
             a = etat.analyser(data, False)
             v = etat.verifier(data)
-            code, lib = gf.niveau(v["ood"])
+            code, lib = gf.verdict(v)
             if v["n"] >= 2:
                 code, lib = "multi", f"Plusieurs fèves ({v['n']})"
             vignettes.append(ui.image_b64(inf.agrandir(a.image, 160)))

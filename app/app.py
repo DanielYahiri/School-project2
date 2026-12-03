@@ -55,6 +55,7 @@ with st.sidebar:
     for p in etat.PAGES:
         if st.button(p, key=f"nav_{p}", icon=etat.ICONES[p], width="stretch",
                      type="primary" if page == p else "secondary") and p != page:
+            st.session_state.fermer_menu = True
             st.switch_page(PAGES[p])
     n = len(etat.historique())
     if n:
@@ -79,14 +80,15 @@ with st.sidebar:
       <div style="font-size:.78rem;opacity:.85;line-height:1.5;margin-top:1rem">{avatars}
       <div style="margin-top:.5rem;opacity:.85">Encadrant : Dr Ayikpa<br>Master 2 DSIA · UFHB</div></div>""")
 
-# ---------------------------------------------------------------- navigation en haut de page (visible sur tous les écrans)
-COURTS = {"Accueil": "Accueil", "Classification": "Classifier", "Analyse des images": "Analyser",
-          "Historique": "Historique", "À propos": "À propos"}
-with st.container(key="navbar"):
-    choix = st.segmented_control("Navigation", etat.PAGES, default=page, key=f"navh_{page}",
-                                 format_func=lambda p: f"{etat.ICONES[p]} {COURTS[p]}", label_visibility="collapsed")
-if choix and choix != page:
-    st.switch_page(PAGES[choix])
+# ---------------------------------------------------------------- sur téléphone, le menu se referme après un choix
+if st.session_state.pop("fermer_menu", False):
+    import streamlit.components.v1 as components
+    components.html("""<script>
+      const d = window.parent.document;
+      if (window.parent.innerWidth <= 900) {
+        const b = d.querySelector('[data-testid="stSidebarCollapseButton"] button');
+        if (b && b.getAttribute('aria-expanded') === 'true') b.click();
+      }</script>""", height=0)
 
 # ---------------------------------------------------------------- routage
 nav.run()

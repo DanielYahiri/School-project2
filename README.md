@@ -154,7 +154,7 @@ L'application s'ouvre sur `http://localhost:8501`. Streamlit 1.50 ou plus récen
 
 Garde-fous, appliqués avant la prédiction (`app/garde_fous.py`) :
 - **plusieurs fèves sur une photo** : sur un fond clair et uni, les fèves sont repérées, découpées avec une marge de fond et classées une par une ;
-- **image sans rapport avec une fève** : la représentation interne du réseau est comparée à celle des 3 519 images d'entraînement (distance de Mahalanobis et 10 plus proches voisins). Seuils fixés pour que 99,5 % des fèves de test passent chaque mesure. Au-delà, l'image est signalée « éloignée » ; nettement au-delà (× 1,3), elle est déclarée « hors domaine » et aucune catégorie n'est affichée ;
+- **image sans rapport avec une fève** : la représentation interne du réseau est comparée à celle des 3 519 images d'entraînement (distance de Mahalanobis et 10 plus proches voisins). Seuils fixés pour que 99,5 % des fèves de test passent chaque mesure. Au-delà, l'image est signalée « éloignée » et sa catégorie donnée sous réserve, mais seulement si elle montre un objet isolé et compact sur un fond clair ; sinon (texte, capture d'écran, scène, fond sombre), ou nettement au-delà du seuil (× 1,3), elle est déclarée « hors domaine » et aucune catégorie n'est affichée ;
 - **image vide ou uniforme** : refusée.
 
 Choix de rigueur :
@@ -189,12 +189,12 @@ Si le modèle change, régénérer les performances : `python app/precalcul.py`.
 python -m pytest tests -v
 ```
 
-18 tests, tous réussis :
+21 tests, tous réussis :
 - **fidélité** : image identique à celle de `src.data.load_images` ; probabilités identiques à `src.dl.predict` sur les 880 images de test (écart < 10⁻⁴) ; macro-F1 retrouvée (0,952) ;
 - **fiabilité** : probabilités de somme 1, associées à la bonne classe ; poids inchangés après Grad-CAM ;
 - **formats** : JPG et PNG donnent le même résultat ; PNG transparent et grande image rectangulaire acceptés ; fichier corrompu, GIF et image trop petite refusés avec un message clair ;
 - **exports** : fiche PDF valide ; identifiant d'historique propre à chaque image ;
-- **garde-fous** : aucune des 880 fèves de test vue comme plusieurs fèves ni déclarée hors domaine (≈ 1 % signalées « éloignées ») ; photos de 2, 3 et 4 fèves correctement comptées ; images sans fève (bannière, bruit, image uniforme) rejetées.
+- **garde-fous** : aucune des 880 fèves de test vue comme plusieurs fèves ni déclarée hors domaine (≈ 1 % signalées « éloignées ») ; photos de 2, 3 et 4 fèves correctement comptées ; images sans fève (bannière, bruit, image uniforme, captures d'écran de texte) rejetées.
 
 L'affichage a aussi été vérifié sur écran large (1 440 px) et sur mobile (400 px).
 

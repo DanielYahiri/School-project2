@@ -70,7 +70,7 @@ def verifier(data: bytes) -> dict:
         return {"n": 0, "boites": [], "ood": {"vide": True, "rapport": float("inf")}}
     det = detecteur()
     ood = det.evaluer(inf.au_format_modele(img, modele().taille)) if det else None
-    return {"n": d.n, "boites": d.boites, "ood": ood}
+    return {"n": d.n, "boites": d.boites, "ood": ood, "objet": gf.objet_principal(img)}
 
 
 @st.cache_data(show_spinner=False, max_entries=64)

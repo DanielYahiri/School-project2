@@ -151,8 +151,11 @@ def image_uniforme(img: np.ndarray) -> bool:
     return float(lab.reshape(-1, 3).std(0).max()) < 6.0
 
 
-def niveau(ood: dict | None) -> tuple[str, str]:
-    """(code, libellé) : 'conforme', 'eloignee' ou 'hors'."""
+def niveau(ood: dict | None, objet: dict | None = None) -> tuple[str, str]:
+    """(code, libellé) : 'conforme', 'eloignee' ou 'hors'.
+
+    Une image éloignée des photos d'entraînement n'est gardée (avec réserve) que si elle montre un objet isolé et
+    compact sur un fond clair, comme une fève ; sinon (texte, capture d'écran, scène, fond sombre) elle est refusée."""
     if ood is None:
         return "conforme", "Non vérifié"
     if ood.get("vide"):
@@ -160,6 +163,41 @@ def niveau(ood: dict | None) -> tuple[str, str]:
     r = ood["rapport"]
     if r <= 1:
         return "conforme", "Proche des photos d'entraînement"
-    if r <= SEUIL_HORS_DOMAINE:
-        return "eloignee", "Éloignée des photos d'entraînement"
-    return "hors", "Hors domaine"
+    if r > SEUIL_HORS_DOMAINE:
+        return "hors", "Hors domaine"
+    if objet is not None and not ressemble_a_une_feve(objet):
+        return "hors", "Pas une fève isolée sur fond clair"
+    return "eloignee", "Éloignée des photos d'entraînement"
+
+
+def verdict(v: dict) -> tuple[str, str]:
+    """Niveau à partir du résultat complet des garde-fous (etat.verifier)."""
+    return niveau(v["ood"], v.get("objet"))
+
+
+# ---------------------------------------------------------------- 3. « est-ce un objet isolé, de forme compacte ? »
+def objet_principal(img: np.ndarray, cote: int = 240) -> dict:
+    """Cherche l'objet principal sur un fond clair : part de l'image, compacité (solidité) et clarté du fond.
+
+    Une fève isolée donne un seul objet compact ; un texte, une capture d'écran ou une scène donnent des objets
+    morcelés, ou un fond sombre ou chargé."""
+    petit = cv2.resize(img, (cote, cote), interpolation=cv2.INTER_AREA)
+    lab = cv2.cvtColor(petit, cv2.COLOR_RGB2LAB).astype(np.float32)
+    b = 4
+    bord = np.concatenate([lab[:b].reshape(-1, 3), lab[-b:].reshape(-1, 3), lab[:, :b].reshape(-1, 3), lab[:, -b:].reshape(-1, 3)])
+    fond = np.median(bord[bord[:, 0] >= np.quantile(bord[:, 0], 0.6)], 0)
+    objet = (np.linalg.norm(lab - fond, axis=2) > DELTA_FOND).astype(np.uint8)
+    objet = cv2.morphologyEx(objet, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+    n, etiq, stats, _ = cv2.connectedComponentsWithStats(objet, 8)
+    if n <= 1:
+        return {"part": 0.0, "solidite": 0.0, "dominance": 0.0, "fond_clair": bool(fond[0] >= L_FOND_MIN)}
+    i = 1 + int(np.argmax(stats[1:, cv2.CC_STAT_AREA]))
+    aire = float(stats[i, cv2.CC_STAT_AREA])
+    contours, _ = cv2.findContours((etiq == i).astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    enveloppe = cv2.contourArea(cv2.convexHull(np.vstack(contours)))
+    return {"part": aire / cote ** 2, "solidite": aire / max(enveloppe, 1.0),
+            "dominance": aire / max(float(objet.sum()), 1.0), "fond_clair": bool(fond[0] >= L_FOND_MIN)}
+
+
+def ressemble_a_une_feve(o: dict) -> bool:
+    return (o["fond_clair"] and 0.08 <= o["part"] <= 0.95 and o["solidite"] >= 0.65 and o["dominance"] >= 0.70)

@@ -54,7 +54,7 @@ def styles():
 .stApp [data-testid="stIconMaterial"], .stApp span[translate="no"] {{font-family: 'Material Symbols Rounded' !important;}}
 h1, h2, h3, .titre-serif {{font-family: 'Fraunces', Georgia, serif !important; letter-spacing: -.01em;}}
 .block-container {{padding-top: 3.4rem; padding-bottom: 3rem; max-width: 1320px;}}
-[data-testid="stHeader"] {{background: transparent;}}
+[data-testid="stHeader"] {{background: rgba(255,253,251,.92); backdrop-filter: blur(6px); border-bottom: 1px solid #F1E9E0;}}
 [data-testid="stSidebar"] {{background: linear-gradient(180deg, #2B1A10 0%, #4A2614 100%);}}
 [data-testid="stSidebar"] * {{color: #F3E9DF;}}
 [data-testid="stSidebar"] [data-testid="stWidgetLabel"] p {{color: #F3E9DF; font-weight: 600;}}
@@ -202,12 +202,6 @@ table.metriques td {{padding: .65rem .3rem; border-bottom: 1px solid #F4EDE5; co
 [data-testid="stExpandSidebarButton"]::before {{content: "☰  Menu"; color: white; font-weight: 600; font-size: .88rem; white-space: pre;
   font-family: Inter, sans-serif;}}
 
-/* barre de navigation en haut de page */
-.st-key-navbar {{margin-bottom: .4rem;}}
-.st-key-navbar [data-testid="stButtonGroup"] {{width: 100%;}}
-.st-key-navbar [data-testid="stButtonGroup"] > div {{flex-wrap: nowrap !important; overflow-x: auto; scrollbar-width: none; gap: .25rem;}}
-.st-key-navbar [data-testid="stButtonGroup"] > div::-webkit-scrollbar {{display: none;}}
-.st-key-navbar button {{white-space: nowrap; flex-shrink: 0; border-radius: 10px !important;}}
 
 /* onglets internes : défilement horizontal sur petit écran au lieu de passer à la ligne */
 .stTabs [role="tablist"] {{overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none;}}
@@ -245,6 +239,16 @@ table.metriques td {{padding: .65rem .3rem; border-bottom: 1px solid #F4EDE5; co
 .auteur .r {{color: {GRIS}; font-size: .85rem; margin-top: .25rem; line-height: 1.5;}}
 .mini-auteur {{display: flex; align-items: center; gap: .55rem; margin: .35rem 0;}}
 .mini-auteur img {{width: 30px; height: 30px; border-radius: 50%; object-fit: cover; border: 1.5px solid #E8B66A;}}
+
+/* indicateur de chargement centré : visible dès que l'application calcule ou se reconnecte */
+@keyframes cs-tourne {{to {{transform: translate(-50%, -50%) rotate(360deg);}}}}
+@keyframes cs-apparait {{from {{opacity: 0;}} to {{opacity: 1;}}}}
+body:has([data-testid="stStatusWidget"]) .stApp::before {{content: ""; position: fixed; inset: 0; z-index: 999998;
+  background: rgba(255,253,251,.35); pointer-events: none; opacity: 0; animation: cs-apparait .2s .35s forwards;}}
+body:has([data-testid="stStatusWidget"]) .stApp::after {{content: ""; position: fixed; top: 50%; left: 50%; z-index: 999999;
+  width: 58px; height: 58px; border-radius: 50%; pointer-events: none; border: 5px solid #EADFD3; border-top-color: {CACAO};
+  border-right-color: #C98A12; transform: translate(-50%, -50%); opacity: 0;
+  animation: cs-tourne .9s linear infinite, cs-apparait .2s .35s forwards;}}
 
 /* état vide */
 .vide {{display: grid; grid-template-columns: 1fr 1.25fr; gap: 0; border-radius: 20px; overflow: hidden;

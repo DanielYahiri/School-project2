@@ -180,3 +180,21 @@ def test_images_sans_feve_rejetees(m, detecteur):
         e = detecteur.evaluer(inf.au_format_modele(img, m.taille))
         assert gf.niveau(e)[0] == "hors"
     assert gf.image_uniforme(np.full((300, 300, 3), 240, np.uint8))
+
+
+def test_les_feves_de_test_ressemblent_a_une_feve(test_set):
+    assert all(gf.ressemble_a_une_feve(gf.objet_principal(inf.lire_image(inf.lire_exemple(p)))) for p in test_set.path)
+
+
+@pytest.mark.parametrize("fond, encre", [((20, 20, 25), (230, 230, 230)), ((250, 250, 250), (20, 20, 20))])
+def test_capture_de_texte_refusee(m, detecteur, fond, encre):
+    """Une capture d'écran de texte (fond sombre ou clair) ne reçoit jamais de catégorie."""
+    from PIL import Image as Im, ImageDraw, ImageFont
+    im = Im.new("RGB", (1080, 2392), fond)
+    d = ImageDraw.Draw(im)
+    police = ImageFont.load_default(size=34)
+    for y in range(80, 2300, 60):
+        d.text((40, y), "7 Cependant, nous avons ce trésor dans des vases", fill=encre, font=police)
+    img = np.asarray(im)
+    e = detecteur.evaluer(inf.au_format_modele(img, m.taille))
+    assert gf.niveau(e, gf.objet_principal(img))[0] == "hors"

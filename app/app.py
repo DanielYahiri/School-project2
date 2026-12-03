@@ -17,7 +17,7 @@ import etat
 import inference as inf
 import ui
 from ui import fr, html
-from vues import accueil, analyse_images, apropos, classification, historique
+from vues import accueil, analyse_images, apropos, classification, historique, intro
 
 st.set_page_config(page_title="CacaoScan · classification des fèves de cacao", page_icon="🫘", layout="wide",
                    initial_sidebar_state="auto")
@@ -47,6 +47,11 @@ cible = st.session_state.pop("aller_vers", None)  # demandée par un bouton d'un
 if cible and cible != nav.title:
     st.switch_page(PAGES[cible])
 st.session_state.page = page = nav.title
+
+# ---------------------------------------------------------------- écran d'entrée animé (une fois par visite)
+if not st.session_state.get("entre"):
+    intro.afficher(etat.performances())
+    st.stop()
 
 # ---------------------------------------------------------------- panneau latéral
 with st.sidebar:

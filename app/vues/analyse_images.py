@@ -72,15 +72,45 @@ def afficher():
                         for sp, sous, expl in ESPACES], largeur=220))
     st.caption("HSV et LAB sont affichés en « fausses couleurs » : leurs trois canaux sont envoyés tels quels sur les "
                "canaux rouge, vert et bleu de l'écran.")
-    with st.expander(":material/grid_view: Les neuf canaux séparément"):
-        ch = inf.canaux(a.image)
-        html(ui.defilement([(inf.agrandir(ch[nom], 150), f"<b>{nom}</b>", "")
-                            for nom in ("R", "G", "B", "H", "S", "V", "L*", "a*", "b*")], largeur=140))
-        st.caption("Niveaux de gris : plus un pixel est clair, plus la valeur du canal est élevée. La catégorie 3 se "
-                   "distingue surtout par sa clarté (L*, V) ; les catégories 1 et 2 par la teinte (H) et b*.")
+
+    # ------------------------------------------------ décomposition canal par canal
+    ui.section("3 · Décomposition dans les espaces de couleur", "les neuf canaux, comme au notebook 02")
+    html(ui.defilement([(img, f"<b>{t}</b>", "") for t, img in etat.decomposition(c["data"])], largeur=130))
+    st.caption("Palettes du notebook 02 : niveaux de gris pour R, G, B, S, V et L* (clair = valeur élevée), cercle des "
+               "teintes pour H, vert → rouge pour a*, bleu → jaune pour b*. La catégorie 3 se distingue par sa clarté "
+               "(L*, V) ; les catégories 1 et 2 surtout par la teinte (H) et b*.")
+
+    # ------------------------------------------------ descripteurs de texture
+    ui.section("4 · Descripteurs de texture", "calculés sur la clarté L*, comme au notebook 03")
+    t = etat.texture(c["data"])
+    html(ui.defilement([(img, f"<b>{titre}</b>", expl) for titre, img, expl in t["vues"]], largeur=170))
+    d1, d2, d3 = st.columns([1, 1.15, 1.15], gap="medium")
+    with d1:
+        html('<div class="carte" style="height:100%"><h4>GLCM (co-occurrences)</h4><table class="metriques">' + "".join(
+            f'<tr><td style="color:{ui.GRIS}">{k}</td><td><b>{fr(v, 3)}</b></td></tr>' for k, v in t["glcm"].items())
+            + '</table><div class="sous" style="margin-top:.5rem;font-size:.78rem">Contraste élevé = surface hétérogène ; '
+            "énergie et homogénéité élevées = surface régulière.</div></div>")
+    with d2:
+        dl_ = pd.DataFrame({"Motif": [str(i) for i in range(len(t["lbp"]))], "Part": t["lbp"]})
+        st.altair_chart(alt.Chart(dl_).mark_bar(color=ui.CACAO, cornerRadiusTopLeft=3, cornerRadiusTopRight=3).encode(
+            x=alt.X("Motif:N", sort=None, title="Motif LBP (9 = non uniforme)", axis=alt.Axis(labelAngle=0)),
+            y=alt.Y("Part:Q", title=None, axis=alt.Axis(format="%")), tooltip=[alt.Tooltip("Part:Q", format=".1%")])
+            .properties(height=210, title="Histogramme LBP").configure_axis(gridColor="#F1E9E0", labelColor=ui.GRIS,
+                                                                            titleColor=ui.GRIS).configure_view(stroke=None),
+            width="stretch")
+    with d3:
+        dg = pd.DataFrame({"Orientation": list(t["gabor"]), "Énergie": list(t["gabor"].values())})
+        st.altair_chart(alt.Chart(dg).mark_bar(color="#C98A12", cornerRadiusTopLeft=3, cornerRadiusTopRight=3).encode(
+            x=alt.X("Orientation:N", sort=None, axis=alt.Axis(labelAngle=0)), y=alt.Y("Énergie:Q", title=None),
+            tooltip=[alt.Tooltip("Énergie:Q", format=".3f")])
+            .properties(height=210, title="Gabor : énergie par orientation").configure_axis(
+                gridColor="#F1E9E0", labelColor=ui.GRIS, titleColor=ui.GRIS).configure_view(stroke=None), width="stretch")
+    st.info("Ces descripteurs (couleur et texture, 1 242 caractéristiques au total) alimentent les modèles d'apprentissage "
+            "classique du chapitre 3, dont XGBoost. Le réseau M3 ne les utilise pas : il apprend ses propres filtres à "
+            "partir de l'image RGB.", icon=":material/info:")
 
     # ------------------------------------------------ Grad-CAM
-    ui.section("3 · Grad-CAM", "régions qui contribuent le plus à la prédiction")
+    ui.section("5 · Grad-CAM", "régions qui contribuent le plus à la prédiction")
     g1, g2 = st.columns([1, 1.3], gap="large")
     with g1:
         if a.carte is not None:
@@ -99,7 +129,7 @@ def afficher():
           (8 × 8), puis agrandie : elle localise des zones, pas des pixels.</div></div>""")
 
     # ------------------------------------------------ couleur de la fève
-    ui.section("4 · Couleur de la fève", "comparée à la couleur médiane de chaque catégorie")
+    ui.section("6 · Couleur de la fève", "comparée à la couleur médiane de chaque catégorie")
     c1, c2 = st.columns([1.15, 1.5], gap="large")
     col = a.couleur
     nuance = inf.lab_vers_rgb(col["L*"], col["a*"], col["b*"])

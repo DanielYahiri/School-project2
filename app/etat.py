@@ -81,13 +81,27 @@ def decoupes(data: bytes) -> list[bytes]:
     return [gf.en_png(gf.decouper(img, b)) for b in verifier(data)["boites"]]
 
 
+@st.cache_data(show_spinner=False, max_entries=64)
+def decomposition(data: bytes) -> list:
+    import descripteurs as de
+    return de.decomposition(analyser(data, False).image)
+
+
+@st.cache_data(show_spinner=False, max_entries=64)
+def texture(data: bytes) -> dict:
+    import descripteurs as de
+    a = analyser(data, False)
+    return de.texture(a.image, a.masque)
+
+
 def cle(data: bytes) -> str:
     return hashlib.sha1(data).hexdigest()[:12]
 
 
 # ---------------------------------------------------------------- navigation et réglages
 def aller(page: str):
-    st.session_state.page = page
+    """Rappel de bouton : la page est changée par app.py au tour suivant (st.switch_page ne peut pas être appelé ici)."""
+    st.session_state.aller_vers = page
 
 
 def reglages() -> tuple[float, bool, float]:

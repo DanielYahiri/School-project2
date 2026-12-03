@@ -12,3 +12,5 @@ opencv-python-headless
 scipy
 scikit-learn
 reportlab
+matplotlib
+scikit-image

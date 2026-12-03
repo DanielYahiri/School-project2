@@ -35,15 +35,27 @@ except Exception as e:  # fichier corrompu ou incompatible
     st.error(f"Le modèle n'a pas pu être chargé : {e}")
     st.stop()
 
-st.session_state.setdefault("page", "Accueil")
+# ---------------------------------------------------------------- pages (une adresse par page : le bouton « retour »
+# du navigateur ou du téléphone revient à la page précédente au lieu de quitter le site)
+VUES = {"Accueil": accueil, "Classification": classification, "Analyse des images": analyse_images,
+        "Historique": historique, "À propos": apropos}
+CHEMINS = {"Accueil": "accueil", "Classification": "classification", "Analyse des images": "analyse",
+           "Historique": "historique", "À propos": "a-propos"}
+PAGES = {p: st.Page(VUES[p].afficher, title=p, url_path=CHEMINS[p], default=(p == "Accueil")) for p in etat.PAGES}
+nav = st.navigation(list(PAGES.values()), position="hidden")
+cible = st.session_state.pop("aller_vers", None)  # demandée par un bouton d'une page (etat.aller)
+if cible and cible != nav.title:
+    st.switch_page(PAGES[cible])
+st.session_state.page = page = nav.title
 
 # ---------------------------------------------------------------- panneau latéral
 with st.sidebar:
     html('<div style="font-family:Fraunces,serif;font-size:1.6rem;font-weight:700;margin:.2rem 0 0 0">🫘 CacaoScan</div>'
          '<div style="opacity:.75;font-size:.85rem;margin-bottom:1.1rem">Classification des fèves de cacao</div>')
     for p in etat.PAGES:
-        st.button(p, key=f"nav_{p}", icon=etat.ICONES[p], width="stretch",
-                  type="primary" if st.session_state.page == p else "secondary", on_click=etat.aller, args=(p,))
+        if st.button(p, key=f"nav_{p}", icon=etat.ICONES[p], width="stretch",
+                     type="primary" if page == p else "secondary") and p != page:
+            st.switch_page(PAGES[p])
     n = len(etat.historique())
     if n:
         html(f'<div style="font-size:.75rem;opacity:.65;margin:.9rem 0 0 .8rem">{n} analyse{"s" if n > 1 else ""} '
@@ -70,15 +82,12 @@ with st.sidebar:
 # ---------------------------------------------------------------- navigation en haut de page (visible sur tous les écrans)
 COURTS = {"Accueil": "Accueil", "Classification": "Classifier", "Analyse des images": "Analyser",
           "Historique": "Historique", "À propos": "À propos"}
-page = st.session_state.page
 with st.container(key="navbar"):
     choix = st.segmented_control("Navigation", etat.PAGES, default=page, key=f"navh_{page}",
                                  format_func=lambda p: f"{etat.ICONES[p]} {COURTS[p]}", label_visibility="collapsed")
 if choix and choix != page:
-    st.session_state.page = choix
-    st.rerun()
+    st.switch_page(PAGES[choix])
 
 # ---------------------------------------------------------------- routage
-{"Accueil": accueil, "Classification": classification, "Analyse des images": analyse_images,
- "Historique": historique, "À propos": apropos}[st.session_state.page].afficher()
+nav.run()
 ui.pied()
